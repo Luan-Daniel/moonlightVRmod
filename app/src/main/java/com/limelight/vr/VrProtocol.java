@@ -30,7 +30,7 @@ public final class VrProtocol {
     public static final int PACKET_USER_ACTION = 21;
     public static final int PACKET_BUNDLE = 100;
 
-    // moonshineVRmod extensions ("VM" + index). SlimeVR ignores unknown types.
+    // moonlightVRmod extensions ("VM" + index). SlimeVR ignores unknown types.
     public static final int PACKET_EXT_POSE_TIMESTAMP = 0x564D0001;
     public static final int PACKET_EXT_TIME_SYNC = 0x564D0002;
     /** Reserved for protocol v1. */
@@ -43,7 +43,7 @@ public final class VrProtocol {
     public static final int IMU_UNKNOWN = 0;
     public static final int MCU_OWOTRACK_ANDROID = 3;
     public static final int PROTOCOL_VERSION = 22;
-    public static final String FIRMWARE_PREFIX = "moonshineVRmod/";
+    public static final String FIRMWARE_PREFIX = "moonlightVRmod/";
 
     public static final int ROTATION_DATA_TYPE_NORMAL = 1;
     public static final int SENSOR_STATUS_OK = 1;

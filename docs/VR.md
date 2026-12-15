@@ -1,6 +1,6 @@
-# Modo VR (moonshineVRmod)
+# Modo VR (moonlightVRmod)
 
-O moonshineVRmod é um fork do Moonlight para Android que transforma o celular num HMD para o
+O moonlightVRmod é um fork do Moonlight para Android que transforma o celular num HMD para o
 SteamVR. O vídeo continua vindo do Sunshine/Apollo como sempre; a orientação da cabeça vai por
 UDP direto para o **sunshineVRbridge**, um programa que roda no PC do stream.
 
@@ -47,7 +47,7 @@ fica no sunshineVRbridge (`pose_protocol.h` e `docs/protocol.md`); o resumo do l
 
 - Cabeçalho de todo pacote: `int32 tipo`, `int64 número`, big-endian. O número cresce sempre.
 - Handshake (3): board `CUSTOM`, MCU `OWOTRACK_ANDROID`, protocolo 22, firmware
-  `moonshineVRmod/<versão>`, MAC estável gerado por instalação (localmente administrado).
+  `moonlightVRmod/<versão>`, MAC estável gerado por instalação (localmente administrado).
   Resposta: datagrama cru, byte 3 seguido de `Hey OVR =D 5`.
 - Sensor info (15) do sensor 0, reenviado a cada segundo até o ack.
 - Cada amostra é um BUNDLE (100) e o número do bundle é o **pose ID**. Dentro: rotação (17,

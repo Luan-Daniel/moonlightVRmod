@@ -29,7 +29,7 @@ public class VrProtocolTest {
         int fwLen = b.get() & 0xFF;
         byte[] fw = new byte[fwLen];
         b.get(fw);
-        assertEquals("moonshineVRmod/12.2", new String(fw, StandardCharsets.US_ASCII));
+        assertEquals("moonlightVRmod/12.2", new String(fw, StandardCharsets.US_ASCII));
         byte[] mac = new byte[6];
         b.get(mac);
         assertArrayEquals(MAC, mac);

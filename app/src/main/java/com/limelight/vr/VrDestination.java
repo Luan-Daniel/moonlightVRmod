@@ -51,7 +51,7 @@ public final class VrDestination {
     private long packetNumber;
 
     /**
-     * @param isBridge whether the destination understands the moonshineVRmod extensions
+     * @param isBridge whether the destination understands the moonlightVRmod extensions
      *                 (timestamp and clock sync). Extensions only go to the bridge.
      */
     public VrDestination(String host, int port, boolean isBridge, String version, byte[] mac, VrStats stats) {

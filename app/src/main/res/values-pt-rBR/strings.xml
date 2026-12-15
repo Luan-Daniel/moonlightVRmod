@@ -252,7 +252,7 @@
     <string name="fps_suffix_fps">FPS</string>
     <string name="pcview_menu_eol">Fim do serviço NVIDIA GameStream</string>
 
-    <!-- Modo VR (moonshineVRmod) -->
+    <!-- Modo VR (moonlightVRmod) -->
     <string name="pcview_menu_vr_mode">Modo VR</string>
     <string name="pcview_vr_mode_enabled">Modo VR ativado para %1$s</string>
     <string name="pcview_vr_mode_disabled">Modo VR desativado para %1$s</string>

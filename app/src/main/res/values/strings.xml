@@ -304,7 +304,7 @@
     <string name="analogscroll_right">Right analog stick</string>
     <string name="analogscroll_left">Left analog stick</string>
 
-    <!-- VR mode (moonshineVRmod) -->
+    <!-- VR mode (moonlightVRmod) -->
     <string name="pcview_menu_vr_mode">VR mode</string>
     <string name="pcview_vr_mode_enabled">VR mode enabled for %1$s</string>
     <string name="pcview_vr_mode_disabled">VR mode disabled for %1$s</string>
