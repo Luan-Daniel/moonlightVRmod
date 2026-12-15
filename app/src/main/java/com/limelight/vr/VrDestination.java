@@ -50,6 +50,11 @@ public final class VrDestination {
     private long lastRetryMs;
     private long packetNumber;
 
+    private static final int DISPLAY_INFO_INTERVAL_MS = 1000;
+    private volatile VrProtocol.DisplayInfo displayInfo;
+    private volatile boolean displayInfoDirty;
+    private long lastDisplayInfoMs;
+
     /**
      * @param isBridge whether the destination understands the moonlightVRmod extensions
      *                 (timestamp and clock sync). Extensions only go to the bridge.
@@ -101,14 +106,32 @@ public final class VrDestination {
         }
     }
 
+    /**
+     * Display data for the bridge (protocol v1). Sent once a second inside the pose bundles,
+     * and right away when it changes. Ignored for non-bridge destinations.
+     */
+    public void setDisplayInfo(VrProtocol.DisplayInfo info) {
+        displayInfo = info;
+        displayInfoDirty = true;
+    }
+
     /** Sends one pose sample. Dropped silently until the destination is streaming. */
     public void sendPose(float[] q, float[] linearAccel, long sensorTimestampUs) {
         if (state != State.STREAMING) {
             return;
         }
         synchronized (this) {
+            VrProtocol.DisplayInfo di = null;
+            if (isBridge && displayInfo != null) {
+                long now = System.currentTimeMillis();
+                if (displayInfoDirty || now - lastDisplayInfoMs >= DISPLAY_INFO_INTERVAL_MS) {
+                    di = displayInfo;
+                    displayInfoDirty = false;
+                    lastDisplayInfoMs = now;
+                }
+            }
             int len = VrProtocol.writePose(sendBuffer, nextPacketNumber(), q, linearAccel,
-                    isBridge, sensorTimestampUs, VrClock.nowUs());
+                    isBridge, sensorTimestampUs, VrClock.nowUs(), di);
             send(len);
         }
         if (isBridge) {
@@ -235,6 +258,7 @@ public final class VrDestination {
             case SENSOR_INFO_ACK:
                 if (state == State.REGISTERING && p.value == 0) {
                     LimeLog.info("VR: streaming pose to " + describe());
+                    displayInfoDirty = true;
                     state = State.STREAMING;
                 }
                 break;

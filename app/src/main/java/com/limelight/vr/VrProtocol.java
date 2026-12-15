@@ -33,7 +33,7 @@ public final class VrProtocol {
     // moonlightVRmod extensions ("VM" + index). SlimeVR ignores unknown types.
     public static final int PACKET_EXT_POSE_TIMESTAMP = 0x564D0001;
     public static final int PACKET_EXT_TIME_SYNC = 0x564D0002;
-    /** Reserved for protocol v1. */
+    /** Protocol v1: what the phone shows, so the SteamVR driver can match it. */
     public static final int PACKET_EXT_DISPLAY_INFO = 0x564D0003;
     /** Reserved for protocol v2. */
     public static final int PACKET_EXT_POSITION_FEEDBACK = 0x564D0004;
@@ -60,6 +60,71 @@ public final class VrProtocol {
     public static final int MAX_DATAGRAM = 512;
 
     private static final int HEADER_SIZE = 12;
+
+    private static final int DISPLAY_INFO_BODY_SIZE = 28;
+
+    /**
+     * DISPLAY_INFO body. Tangents are positive half-angle tangents of the left eye's field of
+     * view; the right eye mirrors left and right.
+     */
+    public static final class DisplayInfo {
+        public final int width;
+        public final int height;
+        public final float refreshHz;
+        public final float ipdMeters;
+        public final float tanLeft;
+        public final float tanRight;
+        public final float tanUp;
+        public final float tanDown;
+
+        /** Values are clamped to the ranges the bridge accepts. */
+        public DisplayInfo(int width, int height, float refreshHz, float ipdMeters,
+                           float tanLeft, float tanRight, float tanUp, float tanDown) {
+            this.width = clamp(width & ~1, 64, 8192);
+            this.height = clamp(height, 64, 8192);
+            this.refreshHz = clamp(refreshHz, 20f, 500f);
+            this.ipdMeters = clamp(ipdMeters, 0.04f, 0.09f);
+            this.tanLeft = clamp(tanLeft, 0.1f, 10f);
+            this.tanRight = clamp(tanRight, 0.1f, 10f);
+            this.tanUp = clamp(tanUp, 0.1f, 10f);
+            this.tanDown = clamp(tanDown, 0.1f, 10f);
+        }
+
+        private static int clamp(int v, int lo, int hi) {
+            return Math.max(lo, Math.min(hi, v));
+        }
+
+        private static float clamp(float v, float lo, float hi) {
+            return Float.isNaN(v) ? lo : Math.max(lo, Math.min(hi, v));
+        }
+
+        @Override
+        public String toString() {
+            return String.format(java.util.Locale.ROOT, "%dx%d@%.0fHz ipd=%.1fmm tan L%.2f R%.2f U%.2f D%.2f",
+                    width, height, refreshHz, ipdMeters * 1000, tanLeft, tanRight, tanUp, tanDown);
+        }
+    }
+
+    private static void putDisplayInfoEntry(ByteBuffer b, DisplayInfo d) {
+        b.putShort((short) (4 + DISPLAY_INFO_BODY_SIZE));
+        b.putInt(PACKET_EXT_DISPLAY_INFO);
+        b.putShort((short) d.width);
+        b.putShort((short) d.height);
+        b.putFloat(d.refreshHz);
+        b.putFloat(d.ipdMeters);
+        b.putFloat(d.tanLeft);
+        b.putFloat(d.tanRight);
+        b.putFloat(d.tanUp);
+        b.putFloat(d.tanDown);
+    }
+
+    /** A bundle holding only DISPLAY_INFO. */
+    public static int writeDisplayInfo(byte[] out, long packetNumber, DisplayInfo d) {
+        ByteBuffer b = newBuffer(out);
+        putHeader(b, PACKET_BUNDLE, packetNumber);
+        putDisplayInfoEntry(b, d);
+        return b.position();
+    }
 
     /** What a datagram received from the bridge (or SlimeVR) means to the client. */
     public enum ServerPacketKind {
@@ -172,6 +237,13 @@ public final class VrProtocol {
      */
     public static int writePose(byte[] out, long packetNumber, float[] q, float[] linearAccel,
                                 boolean withTimestamp, long sensorTimestampUs, long sendTimestampUs) {
+        return writePose(out, packetNumber, q, linearAccel, withTimestamp, sensorTimestampUs, sendTimestampUs, null);
+    }
+
+    /** Pose bundle with DISPLAY_INFO appended when {@code displayInfo} is not null. */
+    public static int writePose(byte[] out, long packetNumber, float[] q, float[] linearAccel,
+                                boolean withTimestamp, long sensorTimestampUs, long sendTimestampUs,
+                                DisplayInfo displayInfo) {
         ByteBuffer b = newBuffer(out);
         putHeader(b, PACKET_BUNDLE, packetNumber);
 
@@ -196,6 +268,10 @@ public final class VrProtocol {
             b.put((byte) 0);
             b.putLong(sensorTimestampUs);
             b.putLong(sendTimestampUs);
+        }
+
+        if (displayInfo != null) {
+            putDisplayInfoEntry(b, displayInfo);
         }
         return b.position();
     }

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
 
+import com.limelight.vr.render.ViewerProfile;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,6 +26,17 @@ public final class VrSettings {
     public static final String KEY_FORWARD_GAMEPADS = "vr_forward_gamepads";
     public static final String KEY_VOLUME_RECENTER = "vr_volume_recenter";
     public static final String KEY_EXTRA_DESTINATIONS = "vr_extra_destinations";
+    public static final String KEY_RENDER = "vr_render";
+    public static final String KEY_SEND_DISPLAY_INFO = "vr_send_display_info";
+    public static final String KEY_VIEWER = "vr_viewer";
+    public static final String KEY_IMAGE_FOV = "vr_image_fov";
+    public static final String KEY_SCREEN_WIDTH_MM = "vr_screen_width_mm";
+    public static final String KEY_CUSTOM_IPD_MM = "vr_custom_ipd_mm";
+    public static final String KEY_CUSTOM_SCREEN_LENS_MM = "vr_custom_screen_lens_mm";
+    public static final String KEY_CUSTOM_TRAY_LENS_MM = "vr_custom_tray_lens_mm";
+    public static final String KEY_CUSTOM_K1 = "vr_custom_k1";
+    public static final String KEY_CUSTOM_K2 = "vr_custom_k2";
+    public static final String KEY_CUSTOM_FOV = "vr_custom_fov";
     private static final String KEY_DEVICE_ID = "vr_device_id";
 
     public enum FusionMode {
@@ -68,6 +81,15 @@ public final class VrSettings {
     public final boolean forwardGamepads;
     public final boolean volumeRecenter;
     public final List<Endpoint> extraDestinations;
+    /** Draw the video through the viewer's lenses (false: plain video, pose only). */
+    public final boolean renderEnabled;
+    public final ViewerProfile viewer;
+    /** Tell the bridge the stream size and lens FOV (protocol v1) so the PC renders to match. */
+    public final boolean sendDisplayInfo;
+    /** Horizontal FOV of each eye image rendered on the PC, degrees. */
+    public final float imageFovDegrees;
+    /** Physical screen width override in millimeters, 0 = use the display's DPI. */
+    public final float screenWidthMm;
 
     private VrSettings(SharedPreferences p) {
         bridgePort = parsePort(p.getString(KEY_BRIDGE_PORT, null), VrProtocol.DEFAULT_BRIDGE_PORT);
@@ -77,6 +99,50 @@ public final class VrSettings {
         forwardGamepads = p.getBoolean(KEY_FORWARD_GAMEPADS, false);
         volumeRecenter = p.getBoolean(KEY_VOLUME_RECENTER, true);
         extraDestinations = parseEndpoints(p.getString(KEY_EXTRA_DESTINATIONS, ""));
+        renderEnabled = p.getBoolean(KEY_RENDER, true);
+        sendDisplayInfo = p.getBoolean(KEY_SEND_DISPLAY_INFO, true);
+        imageFovDegrees = clamp(parseFloat(p.getString(KEY_IMAGE_FOV, null), 90f), 30f, 170f);
+        screenWidthMm = clamp(parseFloat(p.getString(KEY_SCREEN_WIDTH_MM, null), 0f), 0f, 400f);
+        viewer = viewerFromPrefs(p);
+    }
+
+    private static ViewerProfile viewerFromPrefs(SharedPreferences p) {
+        switch (p.getString(KEY_VIEWER, "cardboard_2015")) {
+            case "cardboard_v1":
+                return ViewerProfile.cardboardV1();
+            case "custom": {
+                ViewerProfile d = ViewerProfile.cardboard2015();
+                float fov = clamp(parseFloat(p.getString(KEY_CUSTOM_FOV, null), d.fovHalfDegrees[0]), 10f, 85f);
+                return new ViewerProfile(
+                        clamp(parseFloat(p.getString(KEY_CUSTOM_IPD_MM, null), d.interLensDistance * 1000), 40f, 90f) / 1000,
+                        clamp(parseFloat(p.getString(KEY_CUSTOM_SCREEN_LENS_MM, null), d.screenToLensDistance * 1000), 10f, 100f) / 1000,
+                        clamp(parseFloat(p.getString(KEY_CUSTOM_TRAY_LENS_MM, null), d.trayToLensDistance * 1000), 0f, 100f) / 1000,
+                        ViewerProfile.VerticalAlignment.BOTTOM,
+                        new float[]{fov, fov, fov, fov},
+                        new float[]{
+                                parseFloat(p.getString(KEY_CUSTOM_K1, null), d.distortionCoeffs[0]),
+                                parseFloat(p.getString(KEY_CUSTOM_K2, null), d.distortionCoeffs[1])});
+            }
+            case "cardboard_2015":
+            default:
+                return ViewerProfile.cardboard2015();
+        }
+    }
+
+    static float parseFloat(String s, float def) {
+        if (s == null) {
+            return def;
+        }
+        try {
+            float f = Float.parseFloat(s.trim().replace(',', '.'));
+            return Float.isNaN(f) || Float.isInfinite(f) ? def : f;
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static float clamp(float v, float lo, float hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     public static VrSettings read(Context context) {

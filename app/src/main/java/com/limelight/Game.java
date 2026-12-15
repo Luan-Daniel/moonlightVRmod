@@ -36,8 +36,11 @@ import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.vr.VrProtocol;
+import com.limelight.vr.VrRendering;
 import com.limelight.vr.VrSession;
 import com.limelight.vr.VrSettings;
+import com.limelight.vr.render.VrVideoRenderer;
 
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
@@ -114,6 +117,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private ControllerHandler controllerHandler;
     private VrSession vrSession;
+    // VR mode with lens rendering: the decoder draws into the renderer, not the StreamView
+    private boolean vrRenderMode;
+    private VrVideoRenderer vrRenderer;
+    private VrProtocol.DisplayInfo vrDisplayInfo;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
 
@@ -221,6 +228,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
+        vrRenderMode = VrSettings.isEnabledForPc(this, getIntent().getStringExtra(EXTRA_PC_UUID)) &&
+                VrSettings.read(this).renderEnabled;
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
         // Enter landscape unless we're on a square screen
@@ -980,7 +989,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
 
-        if (prefConfig.stretchVideo || aspectRatioMatch) {
+        if (vrRenderMode) {
+            // VR: the renderer draws both eyes over the whole screen at its native size
+        }
+        else if (prefConfig.stretchVideo || aspectRatioMatch) {
             // Set the surface to the size of the video
             streamView.getHolder().setFixedSize(prefConfig.width, prefConfig.height);
         }
@@ -2282,6 +2294,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         vrSession = new VrSession(this, VrSettings.read(this), getIntent().getStringExtra(EXTRA_HOST));
+        vrSession.setDisplayInfo(vrDisplayInfo);
         if (!vrSession.start()) {
             vrSession = null;
             Toast.makeText(this, getResources().getString(R.string.vr_sensors_missing), Toast.LENGTH_LONG).show();
@@ -2629,8 +2642,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             UiHelper.notifyStreamConnecting(Game.this);
 
             decoderRenderer.setRenderTarget(holder);
+            if (vrRenderMode) {
+                VrRendering.Result vr = VrRendering.start(this, VrSettings.read(this), holder.getSurface(),
+                        width, height, prefConfig.width, prefConfig.height);
+                vrRenderer = vr != null ? vr.renderer : null;
+                vrDisplayInfo = vr != null ? vr.displayInfo : null;
+                decoderRenderer.setRenderSurfaceOverride(
+                        vrRenderer != null ? vrRenderer.getDecoderSurface() : null);
+            }
             conn.start(new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx),
                     decoderRenderer, Game.this);
+        }
+        else if (vrRenderer != null) {
+            vrRenderer.onOutputSizeChanged(width, height);
         }
     }
 
@@ -2688,6 +2712,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             if (connected) {
                 stopConnection();
             }
+        }
+
+        // The renderer draws into this surface, so it must stop before the surface goes away
+        if (vrRenderer != null) {
+            vrRenderer.stop();
+            vrRenderer = null;
         }
     }
 

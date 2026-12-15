@@ -135,6 +135,65 @@
             android:summary="@string/summary_vr_bridge_port"
             android:inputType="number"
             android:defaultValue="6970" />
+        <CheckBoxPreference
+            android:key="vr_render"
+            android:title="@string/title_vr_render"
+            android:summary="@string/summary_vr_render"
+            android:defaultValue="true" />
+        <ListPreference
+            android:key="vr_viewer"
+            android:title="@string/title_vr_viewer"
+            android:summary="@string/summary_vr_viewer"
+            android:entries="@array/vr_viewer_names"
+            android:entryValues="@array/vr_viewer_values"
+            android:defaultValue="cardboard_2015" />
+        <CheckBoxPreference
+            android:key="vr_send_display_info"
+            android:title="@string/title_vr_send_display_info"
+            android:summary="@string/summary_vr_send_display_info"
+            android:defaultValue="true" />
+        <EditTextPreference
+            android:key="vr_image_fov"
+            android:title="@string/title_vr_image_fov"
+            android:summary="@string/summary_vr_image_fov"
+            android:inputType="number"
+            android:defaultValue="90" />
+        <EditTextPreference
+            android:key="vr_screen_width_mm"
+            android:title="@string/title_vr_screen_width_mm"
+            android:summary="@string/summary_vr_screen_width_mm"
+            android:inputType="numberDecimal"
+            android:defaultValue="0" />
+        <EditTextPreference
+            android:key="vr_custom_ipd_mm"
+            android:title="@string/title_vr_custom_ipd_mm"
+            android:inputType="numberDecimal"
+            android:defaultValue="64" />
+        <EditTextPreference
+            android:key="vr_custom_screen_lens_mm"
+            android:title="@string/title_vr_custom_screen_lens_mm"
+            android:inputType="numberDecimal"
+            android:defaultValue="39" />
+        <EditTextPreference
+            android:key="vr_custom_tray_lens_mm"
+            android:title="@string/title_vr_custom_tray_lens_mm"
+            android:inputType="numberDecimal"
+            android:defaultValue="35" />
+        <EditTextPreference
+            android:key="vr_custom_k1"
+            android:title="@string/title_vr_custom_k1"
+            android:inputType="numberDecimal|numberSigned"
+            android:defaultValue="0.34" />
+        <EditTextPreference
+            android:key="vr_custom_k2"
+            android:title="@string/title_vr_custom_k2"
+            android:inputType="numberDecimal|numberSigned"
+            android:defaultValue="0.55" />
+        <EditTextPreference
+            android:key="vr_custom_fov"
+            android:title="@string/title_vr_custom_fov"
+            android:inputType="number"
+            android:defaultValue="60" />
         <ListPreference
             android:key="vr_sensor_rate"
             android:title="@string/title_vr_sensor_rate"

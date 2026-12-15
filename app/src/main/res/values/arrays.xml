@@ -169,4 +169,15 @@
         <item>mahony_imu</item>
         <item>mahony_marg</item>
     </string-array>
+
+    <string-array name="vr_viewer_names">
+        <item>@string/vr_viewer_cardboard_2015</item>
+        <item>@string/vr_viewer_cardboard_v1</item>
+        <item>@string/vr_viewer_custom</item>
+    </string-array>
+    <string-array name="vr_viewer_values" translatable="false">
+        <item>cardboard_2015</item>
+        <item>cardboard_v1</item>
+        <item>custom</item>
+    </string-array>
 </resources>

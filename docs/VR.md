@@ -4,9 +4,9 @@ O moonlightVRmod é um fork do Moonlight para Android que transforma o celular n
 SteamVR. O vídeo continua vindo do Sunshine/Apollo como sempre; a orientação da cabeça vai por
 UDP direto para o **sunshineVRbridge**, um programa que roda no PC do stream.
 
-Este documento cobre o que existe hoje: a fase **C1** do roadmap (envio de pose) e a parte de
-sensores da **C2** (taxa configurável e modos de fusão). A renderização VR (vídeo em textura,
-dois olhos, distorção de lente) é o próximo passo da C2.
+Este documento cobre o que existe hoje: a fase **C1** do roadmap (envio de pose) e a **C2**
+(sensores configuráveis e renderização para as lentes do visor). A leitura do perfil do visor
+por QR code e a reprojeção (C3) vêm depois.
 
 ## Como usar
 
@@ -40,6 +40,27 @@ Os filtros próprios começam alinhados pela gravidade (e pelo campo magnético,
 devolvem a orientação no mesmo referencial do rotation vector do Android, para a ponte tratar
 todos os modos (e o OwoTrack) do mesmo jeito.
 
+## Renderização para as lentes
+
+Com **Renderização para lentes** ligada (padrão), o decoder escreve numa `SurfaceTexture` e um
+renderizador OpenGL ES 2.0 desenha o quadro na tela inteira: a metade esquerda do vídeo vai
+para o olho esquerdo, a direita para o direito, cada uma passando por uma malha de distorção
+da lente. A malha segue o modelo do Cardboard SDK (distorção radial polinomial, campo de visão
+limitado pelo visor e pela borda da tela), então os parâmetros de um QR code de visor entram
+direto quando a leitura de QR for implementada.
+
+| Opção | Padrão | Observação |
+| --- | --- | --- |
+| Visor VR | Cardboard 2015 (aproximado) | Também Cardboard v1 e personalizado |
+| Enviar dados da tela à ponte | Ligado | Protocolo v1: o PC renderiza com a resolução, a taxa e o FOV das lentes do celular |
+| Campo de visão da imagem | 90° | Só com a opção acima desligada (por exemplo com o VRto3D); precisa bater com o driver |
+| Largura da tela | 0 (automático) | Corrige aparelhos que informam DPI errado |
+| Personalizado | valores do Cardboard 2015 | Distância entre lentes, tela-lente, base-lente, k1, k2, FOV |
+
+A resolução do stream é a do quadro lado a lado (os dois olhos). Partes do campo de visão da
+lente que a imagem do PC não cobre ficam pretas. Com a opção desligada, o vídeo aparece como
+no Moonlight normal e só a pose é enviada, o que serve para testar com o VRto3D no monitor.
+
 ## Protocolo (v0)
 
 É o protocolo UDP de trackers do SlimeVR, mais duas extensões. A especificação de referência
@@ -59,17 +80,24 @@ fica no sunshineVRbridge (`pose_protocol.h` e `docs/protocol.md`); o resumo do l
 - Heartbeat (0) a cada segundo sem tráfego; se a ponte ficar 3 s em silêncio, o cliente refaz
   o handshake.
 - Recentrar: user action (21), `3` = yaw, `2` = completo.
+- v1: `DISPLAY_INFO` (`0x564D0003`) só para a ponte, dentro dos bundles de pose, no primeiro
+  bundle depois de conectar e a cada segundo: largura e altura do stream, taxa da tela, IPD
+  e as tangentes do campo de visão do olho esquerdo (externa, interna, cima, baixo). O driver
+  do SteamVR usa por enquanto um FOV simétrico (o maior lado de cada eixo), e o cliente mapeia
+  a imagem do mesmo jeito (`VrRendering.DRIVER_FOV_IS_SYMMETRIC`).
 
 Destinos extras recebem o mesmo fluxo sem as extensões, então um SlimeVR-Server enxerga o
 celular como um tracker comum.
 
 ## Código
 
-Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em três pontos:
+Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em poucos pontos:
 
 - `PcView`: item **Modo VR** no menu do PC.
 - `Game`: inicia e para a sessão VR junto com o stream, pausa no picture-in-picture, trata as
-  teclas de volume e bloqueia controles no modo VR.
+  teclas de volume, bloqueia controles no modo VR e, com a renderização ligada, entrega ao
+  decoder a superfície do renderizador VR.
+- `MediaCodecDecoderRenderer`: aceita uma superfície alternativa para decodificar.
 - `res/xml/preferences.xml`: categoria **Modo VR**.
 
 | Classe | Papel |
@@ -81,6 +109,10 @@ Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em t
 | `fusion/MadgwickFilter`, `fusion/MahonyFilter` | Filtros de fusão próprios |
 | `VrSettings` | Preferências, opção por PC e MAC estável |
 | `VrStats` | Contadores para a futura tela de diagnóstico (C6) |
+| `render/ViewerProfile` | Parâmetros ópticos do visor (mesmos campos do Cardboard SDK) |
+| `render/DistortionMesh` | Malha de distorção de cada olho |
+| `render/VrVideoRenderer` | Thread GL: `SurfaceTexture` do decoder → dois olhos na tela |
+| `VrRendering` | Liga o renderizador ao `Game` (tamanho físico da tela, configurações) |
 
 Testes unitários em `app/src/test/java/com/limelight/vr` (`./gradlew testNonRootDebugUnitTest`).
 O teste de `VrDestination` roda contra uma ponte falsa no loopback.
