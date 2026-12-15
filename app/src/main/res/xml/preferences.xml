@@ -147,6 +147,10 @@
             android:entries="@array/vr_viewer_names"
             android:entryValues="@array/vr_viewer_values"
             android:defaultValue="cardboard_2015" />
+        <Preference
+            android:key="vr_viewer_import"
+            android:title="@string/title_vr_viewer_import"
+            android:summary="@string/summary_vr_viewer_import" />
         <CheckBoxPreference
             android:key="vr_send_display_info"
             android:title="@string/title_vr_send_display_info"

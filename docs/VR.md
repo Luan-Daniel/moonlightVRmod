@@ -46,12 +46,12 @@ Com **Renderização para lentes** ligada (padrão), o decoder escreve numa `Sur
 renderizador OpenGL ES 2.0 desenha o quadro na tela inteira: a metade esquerda do vídeo vai
 para o olho esquerdo, a direita para o direito, cada uma passando por uma malha de distorção
 da lente. A malha segue o modelo do Cardboard SDK (distorção radial polinomial, campo de visão
-limitado pelo visor e pela borda da tela), então os parâmetros de um QR code de visor entram
-direto quando a leitura de QR for implementada.
+limitado pelo visor e pela borda da tela), então os parâmetros do QR code do visor entram
+direto (veja abaixo).
 
 | Opção | Padrão | Observação |
 | --- | --- | --- |
-| Visor VR | Cardboard 2015 (aproximado) | Também Cardboard v1 e personalizado |
+| Visor VR | Cardboard 2015 | Também Cardboard v1, personalizado e importado do QR code |
 | Enviar dados da tela à ponte | Ligado | Protocolo v1: o PC renderiza com a resolução, a taxa e o FOV das lentes do celular |
 | Campo de visão da imagem | 90° | Só com a opção acima desligada (por exemplo com o VRto3D); precisa bater com o driver |
 | Largura da tela | 0 (automático) | Corrige aparelhos que informam DPI errado |
@@ -89,6 +89,25 @@ fica no sunshineVRbridge (`pose_protocol.h` e `docs/protocol.md`); o resumo do l
 Destinos extras recebem o mesmo fluxo sem as extensões, então um SlimeVR-Server enxerga o
 celular como um tracker comum.
 
+### Visor pelo QR code
+
+A maioria dos óculos VR para celular traz um QR code do Cardboard com o perfil das lentes. Em
+**Configurações → Modo VR → Importar visor pelo QR code** há três caminhos:
+
+1. Escanear o código com o app da câmera e abrir o link com o moonlightVRmod (o app se
+   registra para os links `google.com/cardboard/cfg` e `g.co/cardboard`).
+2. Escolher uma foto ou captura de tela do código (lida com ZXing, no próprio celular).
+3. Colar o link do código.
+
+Links curtos (o caso mais comum nos visores de terceiros) são seguidos como o Cardboard SDK faz:
+só HTTPS, no máximo 5 redirecionamentos, com `HEAD` e sem baixar conteúdo. O link
+`g.co/cardboard` é o Cardboard original e vira o perfil Cardboard v1. O app mostra os valores
+lidos e só salva depois de **Usar este visor**; o perfil fica em `vr_qr_params` e o visor
+passa para **Importado do QR code**.
+
+O preset Cardboard 2015 agora usa os valores do QR code oficial do Cardboard I/O 2015 (o
+exemplo do `cardboard.h`), no lugar da aproximação anterior.
+
 ## Código
 
 Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em poucos pontos:
@@ -99,6 +118,7 @@ Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em p
   decoder a superfície do renderizador VR.
 - `MediaCodecDecoderRenderer`: aceita uma superfície alternativa para decodificar.
 - `res/xml/preferences.xml`: categoria **Modo VR**.
+- `StreamSettings`: abre a importação do visor e atualiza o visor escolhido na volta.
 
 | Classe | Papel |
 | --- | --- |
@@ -113,6 +133,10 @@ Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em p
 | `render/DistortionMesh` | Malha de distorção de cada olho |
 | `render/VrVideoRenderer` | Thread GL: `SurfaceTexture` do decoder → dois olhos na tela |
 | `VrRendering` | Liga o renderizador ao `Game` (tamanho físico da tela, configurações) |
+| `viewer/CardboardDeviceParams` | Leitura do protobuf `DeviceParams` do QR code, sem biblioteca de protobuf |
+| `viewer/CardboardUri` | Link do QR code → bytes do perfil, seguindo links curtos |
+| `viewer/QrImageDecoder` | Acha o QR code numa imagem (ZXing) |
+| `viewer/ViewerImportActivity` | Tela de importação e destino dos links escaneados |
 
 Testes unitários em `app/src/test/java/com/limelight/vr` (`./gradlew testNonRootDebugUnitTest`).
 O teste de `VrDestination` roda contra uma ponte falsa no loopback.
