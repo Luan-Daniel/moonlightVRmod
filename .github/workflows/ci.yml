@@ -42,6 +42,13 @@ jobs:
       - name: Build and check
         run: ./gradlew build
 
+      - name: Upload APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: apks
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+
       - name: Upload lint reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

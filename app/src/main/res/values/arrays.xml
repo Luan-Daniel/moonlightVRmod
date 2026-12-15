@@ -137,4 +137,36 @@
         <item>right</item>
         <item>left</item>
     </string-array>
+
+    <string-array name="vr_sensor_rate_names">
+        <item>@string/vr_rate_100</item>
+        <item>@string/vr_rate_200</item>
+        <item>@string/vr_rate_400</item>
+        <item>@string/vr_rate_500</item>
+        <item>@string/vr_rate_max</item>
+    </string-array>
+    <string-array name="vr_sensor_rate_values" translatable="false">
+        <item>100</item>
+        <item>200</item>
+        <item>400</item>
+        <item>500</item>
+        <item>0</item>
+    </string-array>
+
+    <string-array name="vr_fusion_mode_names">
+        <item>@string/vr_fusion_system_game</item>
+        <item>@string/vr_fusion_system_mag</item>
+        <item>@string/vr_fusion_madgwick_imu</item>
+        <item>@string/vr_fusion_madgwick_marg</item>
+        <item>@string/vr_fusion_mahony_imu</item>
+        <item>@string/vr_fusion_mahony_marg</item>
+    </string-array>
+    <string-array name="vr_fusion_mode_values" translatable="false">
+        <item>system_game</item>
+        <item>system_mag</item>
+        <item>madgwick_imu</item>
+        <item>madgwick_marg</item>
+        <item>mahony_imu</item>
+        <item>mahony_marg</item>
+    </string-array>
 </resources>

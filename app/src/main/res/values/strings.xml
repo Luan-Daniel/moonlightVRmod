@@ -303,4 +303,36 @@
     <string name="analogscroll_none">None (both sticks move the mouse)</string>
     <string name="analogscroll_right">Right analog stick</string>
     <string name="analogscroll_left">Left analog stick</string>
+
+    <!-- VR mode (moonlightVRmod) -->
+    <string name="pcview_menu_vr_mode">VR mode</string>
+    <string name="pcview_vr_mode_enabled">VR mode enabled for %1$s</string>
+    <string name="pcview_vr_mode_disabled">VR mode disabled for %1$s</string>
+    <string name="vr_sensors_missing">VR mode: this device lacks the sensors for the selected fusion mode</string>
+    <string name="category_vr_settings">VR mode</string>
+    <string name="title_vr_bridge_port">Bridge port</string>
+    <string name="summary_vr_bridge_port">UDP port of sunshineVRbridge on the streaming PC (default 6970)</string>
+    <string name="title_vr_sensor_rate">Sensor rate</string>
+    <string name="summary_vr_sensor_rate">Rates above 200 Hz need Android 12+ permission support and a capable sensor</string>
+    <string name="vr_rate_100" translatable="false">100 Hz</string>
+    <string name="vr_rate_200" translatable="false">200 Hz</string>
+    <string name="vr_rate_400" translatable="false">400 Hz</string>
+    <string name="vr_rate_500" translatable="false">500 Hz</string>
+    <string name="vr_rate_max">Fastest available</string>
+    <string name="title_vr_fusion_mode">Sensor fusion</string>
+    <string name="summary_vr_fusion_mode">How the head orientation is computed</string>
+    <string name="vr_fusion_system_game">System: gyro + accelerometer</string>
+    <string name="vr_fusion_system_mag">System: gyro + accelerometer + magnetometer</string>
+    <string name="vr_fusion_madgwick_imu">Madgwick: gyro + accelerometer</string>
+    <string name="vr_fusion_madgwick_marg">Madgwick: gyro + accelerometer + magnetometer</string>
+    <string name="vr_fusion_mahony_imu">Mahony: gyro + accelerometer</string>
+    <string name="vr_fusion_mahony_marg">Mahony: gyro + accelerometer + magnetometer</string>
+    <string name="title_vr_send_accel">Send acceleration</string>
+    <string name="summary_vr_send_accel">Send linear acceleration with each pose, for prediction on the PC</string>
+    <string name="title_vr_volume_recenter">Recenter with volume keys</string>
+    <string name="summary_vr_volume_recenter">Volume up recenters yaw, volume down does a full reset</string>
+    <string name="title_vr_forward_gamepads">Forward gamepads</string>
+    <string name="summary_vr_forward_gamepads">Send gamepads connected to this device to the PC while in VR mode</string>
+    <string name="title_vr_extra_destinations">Extra pose destinations</string>
+    <string name="summary_vr_extra_destinations">Also send the pose to SlimeVR-compatible servers, as host:port separated by commas</string>
 </resources>

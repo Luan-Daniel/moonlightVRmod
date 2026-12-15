@@ -127,6 +127,50 @@
             android:summary="@string/summary_checkbox_gamepad_motion_fallback"
             android:defaultValue="false" />
     </PreferenceCategory>
+    <PreferenceCategory android:title="@string/category_vr_settings"
+        android:key="category_vr_settings">
+        <EditTextPreference
+            android:key="vr_bridge_port"
+            android:title="@string/title_vr_bridge_port"
+            android:summary="@string/summary_vr_bridge_port"
+            android:inputType="number"
+            android:defaultValue="6970" />
+        <ListPreference
+            android:key="vr_sensor_rate"
+            android:title="@string/title_vr_sensor_rate"
+            android:summary="@string/summary_vr_sensor_rate"
+            android:entries="@array/vr_sensor_rate_names"
+            android:entryValues="@array/vr_sensor_rate_values"
+            android:defaultValue="200" />
+        <ListPreference
+            android:key="vr_fusion_mode"
+            android:title="@string/title_vr_fusion_mode"
+            android:summary="@string/summary_vr_fusion_mode"
+            android:entries="@array/vr_fusion_mode_names"
+            android:entryValues="@array/vr_fusion_mode_values"
+            android:defaultValue="system_game" />
+        <CheckBoxPreference
+            android:key="vr_send_accel"
+            android:title="@string/title_vr_send_accel"
+            android:summary="@string/summary_vr_send_accel"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="vr_volume_recenter"
+            android:title="@string/title_vr_volume_recenter"
+            android:summary="@string/summary_vr_volume_recenter"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="vr_forward_gamepads"
+            android:title="@string/title_vr_forward_gamepads"
+            android:summary="@string/summary_vr_forward_gamepads"
+            android:defaultValue="false" />
+        <EditTextPreference
+            android:key="vr_extra_destinations"
+            android:title="@string/title_vr_extra_destinations"
+            android:summary="@string/summary_vr_extra_destinations"
+            android:inputType="textUri"
+            android:defaultValue="" />
+    </PreferenceCategory>
     <PreferenceCategory android:title="@string/category_input_settings"
         android:key="category_input_settings">
         <CheckBoxPreference

@@ -27,6 +27,7 @@ import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.UiHelper;
+import com.limelight.vr.VrSettings;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -119,6 +120,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int FULL_APP_LIST_ID = 9;
     private final static int TEST_NETWORK_ID = 10;
     private final static int GAMESTREAM_EOL_ID = 11;
+    private final static int VR_MODE_ID = 12;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -379,6 +381,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             menu.add(Menu.NONE, FULL_APP_LIST_ID, 4, getResources().getString(R.string.pcview_menu_app_list));
         }
 
+        MenuItem vrItem = menu.add(Menu.NONE, VR_MODE_ID, 5, getResources().getString(R.string.pcview_menu_vr_mode));
+        vrItem.setCheckable(true);
+        vrItem.setChecked(VrSettings.isEnabledForPc(this, computer.details.uuid));
         menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
@@ -674,6 +679,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             case GAMESTREAM_EOL_ID:
                 HelpLauncher.launchGameStreamEolFaq(PcView.this);
                 return true;
+
+            case VR_MODE_ID: {
+                boolean enable = !VrSettings.isEnabledForPc(this, computer.details.uuid);
+                VrSettings.setEnabledForPc(this, computer.details.uuid, enable);
+                Toast.makeText(this, getResources().getString(enable ?
+                        R.string.pcview_vr_mode_enabled : R.string.pcview_vr_mode_disabled,
+                        computer.details.name), Toast.LENGTH_SHORT).show();
+                return true;
+            }
 
             default:
                 return super.onContextItemSelected(item);
