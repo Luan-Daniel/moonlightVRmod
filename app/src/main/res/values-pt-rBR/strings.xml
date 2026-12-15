@@ -287,7 +287,7 @@
     <string name="vr_viewer_cardboard_v1">Cardboard v1 (2014)</string>
     <string name="vr_viewer_custom">Personalizado (valores abaixo)</string>
     <string name="title_vr_image_fov">Campo de visão da imagem (graus)</string>
-    <string name="summary_vr_image_fov">FOV horizontal de cada olho renderizado no PC. Precisa bater com o driver do SteamVR (padrão 90)</string>
+    <string name="summary_vr_image_fov">FOV horizontal de cada olho renderizado no PC, usado quando os dados da tela não são enviados. Precisa bater com o driver do SteamVR (padrão 90)</string>
     <string name="title_vr_screen_width_mm">Largura da tela (mm)</string>
     <string name="summary_vr_screen_width_mm">Largura física da tela na horizontal. 0 usa o valor informado pelo aparelho</string>
     <string name="title_vr_custom_ipd_mm">Personalizado: distância entre as lentes (mm)</string>
@@ -296,4 +296,6 @@
     <string name="title_vr_custom_k1">Personalizado: distorção k1</string>
     <string name="title_vr_custom_k2">Personalizado: distorção k2</string>
     <string name="title_vr_custom_fov">Personalizado: campo de visão da lente por lado (graus)</string>
+    <string name="title_vr_send_display_info">Enviar dados da tela à ponte</string>
+    <string name="summary_vr_send_display_info">O PC renderiza com a resolução, a taxa de atualização e o campo de visão das lentes deste celular (precisa do driver do SunshineVRBridge; desligue com o VRto3D)</string>
 </resources>

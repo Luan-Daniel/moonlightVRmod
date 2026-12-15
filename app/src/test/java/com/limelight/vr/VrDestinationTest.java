@@ -146,4 +146,44 @@ public class VrDestinationTest {
         assertEquals(12 + 2 + 23, b.limit());
         assertEquals(0, stats.getPosesSent()); // stats only count the bridge
     }
+
+    @Test
+    public void firstPoseBundleCarriesDisplayInfo() throws Exception {
+        VrStats stats = new VrStats();
+        dest = new VrDestination("127.0.0.1", server.getLocalPort(), true, "test",
+                new byte[]{2, 0, 0, 0, 0, 3}, stats);
+        dest.setDisplayInfo(new VrProtocol.DisplayInfo(2400, 1080, 60f, 0.064f, 1, 1, 1, 1));
+        dest.start();
+        DatagramPacket p = new DatagramPacket(new byte[512], 512);
+
+        receive(p);
+        SocketAddress client = p.getSocketAddress();
+        byte[] reply = new byte[64];
+        reply[0] = 3;
+        System.arraycopy("Hey OVR =D 5".getBytes(StandardCharsets.US_ASCII), 0, reply, 1, 12);
+        send(reply, client);
+        ByteBuffer b;
+        do {
+            b = receive(p);
+        } while (b.getInt() != VrProtocol.PACKET_SENSOR_INFO);
+        send(ByteBuffer.allocate(6).putInt(15).put((byte) 0).put((byte) 1).array(), client);
+        while (dest.getState() != VrDestination.State.STREAMING) {
+            Thread.sleep(5);
+        }
+
+        dest.sendPose(new float[]{0, 0, 0, 1}, null, 1L);
+        do {
+            b = receive(p);
+        } while (b.getInt() != VrProtocol.PACKET_BUNDLE);
+        int last = b.limit() - 34;
+        assertEquals(32, b.getShort(last));
+        assertEquals(VrProtocol.PACKET_EXT_DISPLAY_INFO, b.getInt(last + 2));
+
+        // The next one, within a second, goes without it
+        dest.sendPose(new float[]{0, 0, 0, 1}, null, 2L);
+        do {
+            b = receive(p);
+        } while (b.getInt() != VrProtocol.PACKET_BUNDLE);
+        assertEquals(12 + 2 + 23 + 2 + 21, b.limit());
+    }
 }

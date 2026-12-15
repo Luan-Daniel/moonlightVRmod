@@ -161,4 +161,29 @@ public class VrProtocolTest {
         assertEquals(VrProtocol.ServerPacketKind.INVALID, VrProtocol.parseServerPacket(shortAck, 5).kind);
         assertEquals(VrProtocol.ServerPacketKind.INVALID, VrProtocol.parseServerPacket(new byte[4], 10).kind);
     }
+
+    @Test
+    public void displayInfoIsClampedToBridgeRanges() {
+        VrProtocol.DisplayInfo d = new VrProtocol.DisplayInfo(10001, 10, 1000f, 0.2f, 0.01f, 50f, Float.NaN, 1f);
+        assertEquals(8192, d.width);
+        assertEquals(64, d.height);
+        assertEquals(500f, d.refreshHz, 0);
+        assertEquals(0.09f, d.ipdMeters, 0);
+        assertEquals(0.1f, d.tanLeft, 0);
+        assertEquals(10f, d.tanRight, 0);
+        assertEquals(0.1f, d.tanUp, 0);
+        assertEquals(2400, new VrProtocol.DisplayInfo(2401, 1080, 60, 0.06f, 1, 1, 1, 1).width);
+    }
+
+    @Test
+    public void poseBundleCanCarryDisplayInfo() {
+        byte[] out = new byte[VrProtocol.MAX_DATAGRAM];
+        VrProtocol.DisplayInfo d = new VrProtocol.DisplayInfo(2400, 1080, 60f, 0.0625f, 1.25f, 1.0f, 1.5f, 1.5f);
+        int plain = VrProtocol.writePose(out, 1, new float[]{0, 0, 0, 1}, null, true, 1, 2);
+        int with = VrProtocol.writePose(out, 1, new float[]{0, 0, 0, 1}, null, true, 1, 2, d);
+        assertEquals(plain + 2 + 32, with);
+        ByteBuffer b = ByteBuffer.wrap(out, 0, with);
+        assertEquals(32, b.getShort(plain));
+        assertEquals(VrProtocol.PACKET_EXT_DISPLAY_INFO, b.getInt(plain + 2));
+    }
 }

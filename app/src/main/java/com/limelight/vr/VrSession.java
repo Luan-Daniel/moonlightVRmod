@@ -32,6 +32,7 @@ public final class VrSession implements PoseSource.Listener {
     private PoseSource source;
     private boolean started;
     private boolean paused;
+    private volatile VrProtocol.DisplayInfo displayInfo;
 
     public VrSession(Context context, VrSettings settings, String pcHost) {
         this.context = context.getApplicationContext();
@@ -60,6 +61,7 @@ public final class VrSession implements PoseSource.Listener {
             destinations.add(new VrDestination(e.host, e.port, false, version, mac, stats));
         }
         for (VrDestination d : destinations) {
+            d.setDisplayInfo(displayInfo);
             d.start();
         }
 
@@ -109,6 +111,17 @@ public final class VrSession implements PoseSource.Listener {
     public synchronized void resume() {
         if (started && paused && source != null) {
             paused = !source.start(this);
+        }
+    }
+
+    /** What the phone shows (protocol v1), forwarded to the bridge. May be called before start. */
+    public void setDisplayInfo(VrProtocol.DisplayInfo info) {
+        displayInfo = info;
+        for (VrDestination d : destinations) {
+            d.setDisplayInfo(info);
+        }
+        if (info != null) {
+            LimeLog.info("VR: display info " + info);
         }
     }
 

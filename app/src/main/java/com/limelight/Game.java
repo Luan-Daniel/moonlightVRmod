@@ -36,6 +36,7 @@ import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.vr.VrProtocol;
 import com.limelight.vr.VrRendering;
 import com.limelight.vr.VrSession;
 import com.limelight.vr.VrSettings;
@@ -119,6 +120,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // VR mode with lens rendering: the decoder draws into the renderer, not the StreamView
     private boolean vrRenderMode;
     private VrVideoRenderer vrRenderer;
+    private VrProtocol.DisplayInfo vrDisplayInfo;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
 
@@ -2292,6 +2294,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         vrSession = new VrSession(this, VrSettings.read(this), getIntent().getStringExtra(EXTRA_HOST));
+        vrSession.setDisplayInfo(vrDisplayInfo);
         if (!vrSession.start()) {
             vrSession = null;
             Toast.makeText(this, getResources().getString(R.string.vr_sensors_missing), Toast.LENGTH_LONG).show();
@@ -2640,8 +2643,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
             decoderRenderer.setRenderTarget(holder);
             if (vrRenderMode) {
-                vrRenderer = VrRendering.start(this, VrSettings.read(this), holder.getSurface(),
+                VrRendering.Result vr = VrRendering.start(this, VrSettings.read(this), holder.getSurface(),
                         width, height, prefConfig.width, prefConfig.height);
+                vrRenderer = vr != null ? vr.renderer : null;
+                vrDisplayInfo = vr != null ? vr.displayInfo : null;
                 decoderRenderer.setRenderSurfaceOverride(
                         vrRenderer != null ? vrRenderer.getDecoderSurface() : null);
             }

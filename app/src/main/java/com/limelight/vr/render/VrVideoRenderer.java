@@ -37,8 +37,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         /** Size of the decoded video, pixels (both eyes side by side). */
         public int videoWidth;
         public int videoHeight;
-        /** Horizontal field of view of each eye image rendered on the PC, degrees. */
-        public float imageFovDegrees;
+        /**
+         * Field of view of the left eye image as rendered on the PC, positive tangents:
+         * left (outer), right (inner), bottom, top. The right eye mirrors it.
+         */
+        public float[] imageTanLeftEye;
     }
 
     private static final String VERTEX_SHADER =
@@ -344,11 +347,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     }
 
     private void buildMeshes() {
-        float tanHalf = (float) Math.tan(Math.toRadians(config.imageFovDegrees / 2));
-        float eyeAspect = (config.videoWidth / 2f) / config.videoHeight;
+        float[] l = config.imageTanLeftEye;
+        float[][] imageTan = {l, new float[]{l[1], l[0], l[2], l[3]}};
         for (int i = 0; i < 2; i++) {
             DistortionMesh m = new DistortionMesh(i == 0 ? DistortionMesh.Eye.LEFT : DistortionMesh.Eye.RIGHT,
-                    config.viewer, config.screenWidthMeters, config.screenHeightMeters, tanHalf, eyeAspect);
+                    config.viewer, config.screenWidthMeters, config.screenHeightMeters, imageTan[i]);
             EyeBuffers e = new EyeBuffers();
             e.positions = floatBuffer(m.positions);
             e.texCoords = floatBuffer(m.texCoords);

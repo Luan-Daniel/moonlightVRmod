@@ -343,7 +343,7 @@
     <string name="vr_viewer_cardboard_v1">Cardboard v1 (2014)</string>
     <string name="vr_viewer_custom">Custom (values below)</string>
     <string name="title_vr_image_fov">Image field of view (degrees)</string>
-    <string name="summary_vr_image_fov">Horizontal FOV of each eye image rendered on the PC. Must match the SteamVR driver (default 90)</string>
+    <string name="summary_vr_image_fov">Horizontal FOV of each eye image rendered on the PC, used when display data is not sent. Must match the SteamVR driver (default 90)</string>
     <string name="title_vr_screen_width_mm">Screen width (mm)</string>
     <string name="summary_vr_screen_width_mm">Physical width of the screen in landscape. 0 uses the value reported by the device</string>
     <string name="title_vr_custom_ipd_mm">Custom: distance between lenses (mm)</string>
@@ -352,4 +352,6 @@
     <string name="title_vr_custom_k1">Custom: distortion k1</string>
     <string name="title_vr_custom_k2">Custom: distortion k2</string>
     <string name="title_vr_custom_fov">Custom: lens field of view per side (degrees)</string>
+    <string name="title_vr_send_display_info">Send display data to the bridge</string>
+    <string name="summary_vr_send_display_info">The PC renders with this phone\'s resolution, refresh rate and lens field of view (needs the SunshineVRBridge driver; turn off with VRto3D)</string>
 </resources>

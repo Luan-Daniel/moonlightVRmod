@@ -52,7 +52,8 @@ direto quando a leitura de QR for implementada.
 | Opção | Padrão | Observação |
 | --- | --- | --- |
 | Visor VR | Cardboard 2015 (aproximado) | Também Cardboard v1 e personalizado |
-| Campo de visão da imagem | 90° | FOV horizontal de cada olho no PC; precisa bater com o driver |
+| Enviar dados da tela à ponte | Ligado | Protocolo v1: o PC renderiza com a resolução, a taxa e o FOV das lentes do celular |
+| Campo de visão da imagem | 90° | Só com a opção acima desligada (por exemplo com o VRto3D); precisa bater com o driver |
 | Largura da tela | 0 (automático) | Corrige aparelhos que informam DPI errado |
 | Personalizado | valores do Cardboard 2015 | Distância entre lentes, tela-lente, base-lente, k1, k2, FOV |
 
@@ -79,6 +80,11 @@ fica no sunshineVRbridge (`pose_protocol.h` e `docs/protocol.md`); o resumo do l
 - Heartbeat (0) a cada segundo sem tráfego; se a ponte ficar 3 s em silêncio, o cliente refaz
   o handshake.
 - Recentrar: user action (21), `3` = yaw, `2` = completo.
+- v1: `DISPLAY_INFO` (`0x564D0003`) só para a ponte, dentro dos bundles de pose, no primeiro
+  bundle depois de conectar e a cada segundo: largura e altura do stream, taxa da tela, IPD
+  e as tangentes do campo de visão do olho esquerdo (externa, interna, cima, baixo). O driver
+  do SteamVR usa por enquanto um FOV simétrico (o maior lado de cada eixo), e o cliente mapeia
+  a imagem do mesmo jeito (`VrRendering.DRIVER_FOV_IS_SYMMETRIC`).
 
 Destinos extras recebem o mesmo fluxo sem as extensões, então um SlimeVR-Server enxerga o
 celular como um tracker comum.

@@ -84,4 +84,33 @@ public class DistortionMeshTest {
         assertEquals(0.5f - m.fovTan[2] / (2 * tanHalf / 0.9f), m.texCoords[1], 1e-5);
         assertEquals((DistortionMesh.RESOLUTION - 1) * (DistortionMesh.RESOLUTION - 1) * 6, m.indices.length);
     }
+
+    @Test
+    public void asymmetricImageMatchingTheLensFillsTheTexture() {
+        ViewerProfile v = ViewerProfile.cardboard2015();
+        float[] lens = DistortionMesh.lensFovTan(DistortionMesh.Eye.LEFT, v, W, H);
+        DistortionMesh m = new DistortionMesh(DistortionMesh.Eye.LEFT, v, W, H, lens);
+        float minU = 1, maxU = 0, minV = 1, maxV = 0;
+        for (int i = 0; i < m.texCoords.length; i += 2) {
+            minU = Math.min(minU, m.texCoords[i]);
+            maxU = Math.max(maxU, m.texCoords[i]);
+            minV = Math.min(minV, m.texCoords[i + 1]);
+            maxV = Math.max(maxV, m.texCoords[i + 1]);
+        }
+        assertEquals(0, minU, 1e-5);
+        assertEquals(1, maxU, 1e-5);
+        assertEquals(0, minV, 1e-5);
+        assertEquals(1, maxV, 1e-5);
+    }
+
+    @Test
+    public void rightEyeLensFovMirrorsLeft() {
+        ViewerProfile v = ViewerProfile.cardboardV1();
+        float[] l = DistortionMesh.lensFovTan(DistortionMesh.Eye.LEFT, v, W, H);
+        float[] r = DistortionMesh.lensFovTan(DistortionMesh.Eye.RIGHT, v, W, H);
+        assertEquals(l[0], r[1], 0);
+        assertEquals(l[1], r[0], 0);
+        assertEquals(l[2], r[2], 0);
+        assertEquals(l[3], r[3], 0);
+    }
 }

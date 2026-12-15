@@ -71,6 +71,8 @@ public class VrTestVectorsTest {
         assertEncodes("pong_time_sync", out, VrProtocol.writePong(out, 43, 0x12345678, true, 1234567900000L));
         assertEncodes("heartbeat_client", out, VrProtocol.writeHeartbeat(out, 44));
         assertEncodes("sensor_info_client", out, VrProtocol.writeSensorInfo(out, 2));
+        assertEncodes("display_info", out, VrProtocol.writeDisplayInfo(out, 44,
+                new VrProtocol.DisplayInfo(2400, 1080, 60f, 0.0625f, 1.25f, 1.0f, 1.5f, 1.5f)));
         assertEncodes("user_action_reset_yaw", out,
                 VrProtocol.writeUserAction(out, 10, VrProtocol.USER_ACTION_RESET_YAW));
     }

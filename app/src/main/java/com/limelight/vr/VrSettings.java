@@ -27,6 +27,7 @@ public final class VrSettings {
     public static final String KEY_VOLUME_RECENTER = "vr_volume_recenter";
     public static final String KEY_EXTRA_DESTINATIONS = "vr_extra_destinations";
     public static final String KEY_RENDER = "vr_render";
+    public static final String KEY_SEND_DISPLAY_INFO = "vr_send_display_info";
     public static final String KEY_VIEWER = "vr_viewer";
     public static final String KEY_IMAGE_FOV = "vr_image_fov";
     public static final String KEY_SCREEN_WIDTH_MM = "vr_screen_width_mm";
@@ -83,6 +84,8 @@ public final class VrSettings {
     /** Draw the video through the viewer's lenses (false: plain video, pose only). */
     public final boolean renderEnabled;
     public final ViewerProfile viewer;
+    /** Tell the bridge the stream size and lens FOV (protocol v1) so the PC renders to match. */
+    public final boolean sendDisplayInfo;
     /** Horizontal FOV of each eye image rendered on the PC, degrees. */
     public final float imageFovDegrees;
     /** Physical screen width override in millimeters, 0 = use the display's DPI. */
@@ -97,6 +100,7 @@ public final class VrSettings {
         volumeRecenter = p.getBoolean(KEY_VOLUME_RECENTER, true);
         extraDestinations = parseEndpoints(p.getString(KEY_EXTRA_DESTINATIONS, ""));
         renderEnabled = p.getBoolean(KEY_RENDER, true);
+        sendDisplayInfo = p.getBoolean(KEY_SEND_DISPLAY_INFO, true);
         imageFovDegrees = clamp(parseFloat(p.getString(KEY_IMAGE_FOV, null), 90f), 30f, 170f);
         screenWidthMm = clamp(parseFloat(p.getString(KEY_SCREEN_WIDTH_MM, null), 0f), 0f, 400f);
         viewer = viewerFromPrefs(p);

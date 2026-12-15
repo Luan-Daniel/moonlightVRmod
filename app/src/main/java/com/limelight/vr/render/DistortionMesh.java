@@ -26,6 +26,8 @@ public final class DistortionMesh {
     public final float[] fovTan;
 
     /**
+     * Mesh for an eye image with a symmetric field of view.
+     *
      * @param screenWidthMeters  physical width of the screen in landscape
      * @param screenHeightMeters physical height of the screen in landscape
      * @param imageTanHalfWidth  tan(horizontal FOV / 2) of the eye image the PC renders
@@ -33,27 +35,26 @@ public final class DistortionMesh {
      */
     public DistortionMesh(Eye eye, ViewerProfile viewer, float screenWidthMeters, float screenHeightMeters,
                           float imageTanHalfWidth, float imageAspect) {
+        this(eye, viewer, screenWidthMeters, screenHeightMeters, new float[]{
+                imageTanHalfWidth, imageTanHalfWidth,
+                imageTanHalfWidth / imageAspect, imageTanHalfWidth / imageAspect});
+    }
+
+    /**
+     * @param imageTan field of view of this eye's image as rendered on the PC, positive
+     *                 tangents: left, right, bottom, top
+     */
+    public DistortionMesh(Eye eye, ViewerProfile viewer, float screenWidthMeters, float screenHeightMeters,
+                          float[] imageTan) {
         final float d = viewer.screenToLensDistance;
         final float eyeX = eye == Eye.LEFT
                 ? (screenWidthMeters - viewer.interLensDistance) / 2
                 : (screenWidthMeters + viewer.interLensDistance) / 2;
         final float eyeY = viewer.eyeOffsetYMeters(screenHeightMeters);
 
-        // Field of view: limited by the viewer and by where the screen ends (Cardboard's
-        // CalculateFov). Computed for the left eye, then mirrored.
-        float outer = (screenWidthMeters - viewer.interLensDistance) / 2;
-        float inner = viewer.interLensDistance / 2;
-        float bottom = eyeY;
-        float top = screenHeightMeters - eyeY;
-        float tOuter = Math.min(viewer.distortRadius(outer / d), tanDeg(viewer.fovHalfDegrees[0]));
-        float tInner = Math.min(viewer.distortRadius(inner / d), tanDeg(viewer.fovHalfDegrees[1]));
-        float tBottom = Math.min(viewer.distortRadius(bottom / d), tanDeg(viewer.fovHalfDegrees[2]));
-        float tTop = Math.min(viewer.distortRadius(top / d), tanDeg(viewer.fovHalfDegrees[3]));
-        fovTan = eye == Eye.LEFT
-                ? new float[]{tOuter, tInner, tBottom, tTop}
-                : new float[]{tInner, tOuter, tBottom, tTop};
-
-        final float imageTanHalfHeight = imageTanHalfWidth / imageAspect;
+        fovTan = lensFovTan(eye, viewer, screenWidthMeters, screenHeightMeters);
+        final float imgW = imageTan[0] + imageTan[1];
+        final float imgH = imageTan[2] + imageTan[3];
 
         int n = RESOLUTION;
         positions = new float[n * n * 2];
@@ -77,8 +78,8 @@ public final class DistortionMesh {
                 int i = (row * n + col) * 2;
                 positions[i] = 2 * mx / screenWidthMeters - 1;
                 positions[i + 1] = 2 * my / screenHeightMeters - 1;
-                texCoords[i] = 0.5f + px / (2 * imageTanHalfWidth);
-                texCoords[i + 1] = 0.5f + py / (2 * imageTanHalfHeight);
+                texCoords[i] = (px + imageTan[0]) / imgW;
+                texCoords[i + 1] = (py + imageTan[2]) / imgH;
             }
         }
 
@@ -98,6 +99,26 @@ public final class DistortionMesh {
                 indices[k++] = c;
             }
         }
+    }
+
+    /**
+     * Field of view the viewer gives this eye on this screen, as positive tangents: left,
+     * right, bottom, top. Limited by the viewer's lens FOV and by where the screen ends
+     * (Cardboard SDK's CalculateFov). The right eye mirrors the left.
+     */
+    public static float[] lensFovTan(Eye eye, ViewerProfile viewer, float screenWidthMeters,
+                                     float screenHeightMeters) {
+        final float d = viewer.screenToLensDistance;
+        final float eyeY = viewer.eyeOffsetYMeters(screenHeightMeters);
+        float outer = (screenWidthMeters - viewer.interLensDistance) / 2;
+        float inner = viewer.interLensDistance / 2;
+        float tOuter = Math.min(viewer.distortRadius(outer / d), tanDeg(viewer.fovHalfDegrees[0]));
+        float tInner = Math.min(viewer.distortRadius(inner / d), tanDeg(viewer.fovHalfDegrees[1]));
+        float tBottom = Math.min(viewer.distortRadius(eyeY / d), tanDeg(viewer.fovHalfDegrees[2]));
+        float tTop = Math.min(viewer.distortRadius((screenHeightMeters - eyeY) / d), tanDeg(viewer.fovHalfDegrees[3]));
+        return eye == Eye.LEFT
+                ? new float[]{tOuter, tInner, tBottom, tTop}
+                : new float[]{tInner, tOuter, tBottom, tTop};
     }
 
     private static float tanDeg(float deg) {
