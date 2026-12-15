@@ -251,4 +251,32 @@
     <string name="error_code_prefix">Código de erro:</string>
     <string name="fps_suffix_fps">FPS</string>
     <string name="pcview_menu_eol">Fim do serviço NVIDIA GameStream</string>
+
+    <!-- Modo VR (moonshineVRmod) -->
+    <string name="pcview_menu_vr_mode">Modo VR</string>
+    <string name="pcview_vr_mode_enabled">Modo VR ativado para %1$s</string>
+    <string name="pcview_vr_mode_disabled">Modo VR desativado para %1$s</string>
+    <string name="vr_sensors_missing">Modo VR: este aparelho não tem os sensores do modo de fusão escolhido</string>
+    <string name="category_vr_settings">Modo VR</string>
+    <string name="title_vr_bridge_port">Porta da ponte</string>
+    <string name="summary_vr_bridge_port">Porta UDP do sunshineVRbridge no PC do stream (padrão 6970)</string>
+    <string name="title_vr_sensor_rate">Taxa dos sensores</string>
+    <string name="summary_vr_sensor_rate">Acima de 200 Hz depende do Android 12+ e de um sensor capaz</string>
+    <string name="vr_rate_max">A mais rápida disponível</string>
+    <string name="title_vr_fusion_mode">Fusão de sensores</string>
+    <string name="summary_vr_fusion_mode">Como a orientação da cabeça é calculada</string>
+    <string name="vr_fusion_system_game">Sistema: giroscópio + acelerômetro</string>
+    <string name="vr_fusion_system_mag">Sistema: giroscópio + acelerômetro + magnetômetro</string>
+    <string name="vr_fusion_madgwick_imu">Madgwick: giroscópio + acelerômetro</string>
+    <string name="vr_fusion_madgwick_marg">Madgwick: giroscópio + acelerômetro + magnetômetro</string>
+    <string name="vr_fusion_mahony_imu">Mahony: giroscópio + acelerômetro</string>
+    <string name="vr_fusion_mahony_marg">Mahony: giroscópio + acelerômetro + magnetômetro</string>
+    <string name="title_vr_send_accel">Enviar aceleração</string>
+    <string name="summary_vr_send_accel">Envia a aceleração linear com cada pose, para a predição no PC</string>
+    <string name="title_vr_volume_recenter">Recentrar pelos botões de volume</string>
+    <string name="summary_vr_volume_recenter">Volume para cima recentra o yaw, volume para baixo faz o reset completo</string>
+    <string name="title_vr_forward_gamepads">Repassar controles</string>
+    <string name="summary_vr_forward_gamepads">Envia ao PC os controles conectados a este aparelho durante o modo VR</string>
+    <string name="title_vr_extra_destinations">Destinos extras da pose</string>
+    <string name="summary_vr_extra_destinations">Envia a pose também para servidores compatíveis com SlimeVR, como host:porta separados por vírgula</string>
 </resources>

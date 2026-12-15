@@ -36,6 +36,8 @@ import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.vr.VrSession;
+import com.limelight.vr.VrSettings;
 
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
@@ -111,6 +113,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final int THREE_FINGER_TAP_THRESHOLD = 300;
 
     private ControllerHandler controllerHandler;
+    private VrSession vrSession;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
 
@@ -704,6 +707,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // Disable sensors while in PiP mode
             if (controllerHandler != null) {
                 controllerHandler.disableSensors();
+                if (vrSession != null) {
+                    vrSession.pause();
+                }
             }
 
             // Update GameManager state to indicate we're in PiP (still gaming, but interruptible)
@@ -727,6 +733,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // Enable sensors again after exiting PiP
             if (controllerHandler != null) {
                 controllerHandler.enableSensors();
+                if (vrSession != null) {
+                    vrSession.resume();
+                }
             }
 
             // Update GameManager state to indicate we're out of PiP (gaming, non-interruptible)
@@ -1356,6 +1365,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return false;
         }
 
+        if (handleVrKey(event, true)) {
+            return true;
+        }
+
         // Handle a synthetic back button event that some Android OS versions
         // create as a result of a right-click. This event WILL repeat if
         // the right mouse button is held down, so we ignore those.
@@ -1440,6 +1453,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
+        }
+
+        if (handleVrKey(event, false)) {
+            return true;
         }
 
         // Handle a synthetic back button event that some Android OS versions
@@ -1824,6 +1841,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         int eventSource = event.getSource();
         int deviceSources = event.getDevice() != null ? event.getDevice().getSources() : 0;
         if ((eventSource & InputDevice.SOURCE_CLASS_JOYSTICK) != 0) {
+            if (isVrBlockingGamepads()) {
+                // In VR mode, controllers connect to the PC directly
+                return true;
+            }
             if (controllerHandler.handleMotionEvent(event)) {
                 return true;
             }
@@ -2254,6 +2275,56 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         });
     }
 
+    private void startVrSessionIfEnabled() {
+        if (vrSession != null ||
+                !VrSettings.isEnabledForPc(this, getIntent().getStringExtra(EXTRA_PC_UUID))) {
+            return;
+        }
+
+        vrSession = new VrSession(this, VrSettings.read(this), getIntent().getStringExtra(EXTRA_HOST));
+        if (!vrSession.start()) {
+            vrSession = null;
+            Toast.makeText(this, getResources().getString(R.string.vr_sensors_missing), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void stopVrSession() {
+        if (vrSession != null) {
+            vrSession.stop();
+            vrSession = null;
+        }
+    }
+
+    private boolean isVrBlockingGamepads() {
+        return vrSession != null && !vrSession.getSettings().forwardGamepads;
+    }
+
+    // VR mode: volume keys recenter (up = yaw, down = full reset), and gamepads attached
+    // to the phone are not forwarded unless the user asks for it.
+    private boolean handleVrKey(KeyEvent event, boolean down) {
+        if (vrSession == null) {
+            return false;
+        }
+
+        int keyCode = event.getKeyCode();
+        if (vrSession.getSettings().volumeRecenter &&
+                (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (down && event.getRepeatCount() == 0) {
+                vrSession.recenter(keyCode == KeyEvent.KEYCODE_VOLUME_DOWN);
+            }
+            return true;
+        }
+
+        if (isVrBlockingGamepads() && ControllerHandler.isGameControllerDevice(event.getDevice())) {
+            int source = event.getSource();
+            if ((source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void stageComplete(String stage) {
     }
@@ -2264,6 +2335,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             updatePipAutoEnter();
 
             controllerHandler.stop();
+            stopVrSession();
 
             // Update GameManager state to indicate we're no longer in game
             UiHelper.notifyStreamEnded(this);
@@ -2336,6 +2408,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // Stop processing controller input
                 controllerHandler.stop();
+                stopVrSession();
 
                 // Ungrab input
                 setInputGrabState(false);
@@ -2472,6 +2545,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // Update GameManager state to indicate we're in game
                 UiHelper.notifyStreamConnected(Game.this);
+
+                startVrSessionIfEnabled();
 
                 hideSystemUi(1000);
             }

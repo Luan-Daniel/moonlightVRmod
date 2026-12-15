@@ -1,0 +1,164 @@
+package com.limelight.vr;
+
+import android.content.Context;
+import android.hardware.SensorManager;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
+
+import com.limelight.BuildConfig;
+import com.limelight.LimeLog;
+import com.limelight.vr.fusion.MadgwickFilter;
+import com.limelight.vr.fusion.MahonyFilter;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * VR mode for one stream: reads the head pose from the phone's sensors and sends it to the
+ * sunshineVRbridge on the streaming PC (and to any extra SlimeVR-compatible destinations).
+ *
+ * <p>Lifecycle, driven by Game: {@link #start} when the stream connects, {@link #pause} /
+ * {@link #resume} around picture-in-picture, {@link #stop} when the stream ends.</p>
+ */
+public final class VrSession implements PoseSource.Listener {
+    private final Context context;
+    private final VrSettings settings;
+    private final String pcHost;
+    private final VrStats stats = new VrStats();
+    private final List<VrDestination> destinations = new CopyOnWriteArrayList<>();
+
+    private HandlerThread sensorThread;
+    private PoseSource source;
+    private boolean started;
+    private boolean paused;
+
+    public VrSession(Context context, VrSettings settings, String pcHost) {
+        this.context = context.getApplicationContext();
+        this.settings = settings;
+        this.pcHost = pcHost;
+    }
+
+    public VrSettings getSettings() {
+        return settings;
+    }
+
+    public VrStats getStats() {
+        return stats;
+    }
+
+    /** @return false if this phone lacks the sensors for the chosen fusion mode */
+    public synchronized boolean start() {
+        if (started) {
+            return true;
+        }
+
+        byte[] mac = VrSettings.deviceMac(context);
+        String version = BuildConfig.VERSION_NAME;
+        destinations.add(new VrDestination(stripBrackets(pcHost), settings.bridgePort, true, version, mac, stats));
+        for (VrSettings.Endpoint e : settings.extraDestinations) {
+            destinations.add(new VrDestination(e.host, e.port, false, version, mac, stats));
+        }
+        for (VrDestination d : destinations) {
+            d.start();
+        }
+
+        sensorThread = new HandlerThread("VR-Sensors", Process.THREAD_PRIORITY_URGENT_DISPLAY);
+        sensorThread.start();
+        source = createSource(new Handler(sensorThread.getLooper()));
+        started = true;
+        paused = false;
+
+        if (!source.start(this)) {
+            LimeLog.severe("VR: sensors missing for " + source.describe());
+            stop();
+            return false;
+        }
+        LimeLog.info("VR: pose source " + source.describe() + ", " + destinations.size() + " destination(s)");
+        return true;
+    }
+
+    public synchronized void stop() {
+        if (!started) {
+            return;
+        }
+        started = false;
+        if (source != null) {
+            source.stop();
+            source = null;
+        }
+        if (sensorThread != null) {
+            sensorThread.quitSafely();
+            sensorThread = null;
+        }
+        for (VrDestination d : destinations) {
+            d.stop();
+        }
+        destinations.clear();
+        LimeLog.info("VR: stopped, " + stats);
+    }
+
+    /** Stops the sensors (e.g. in picture-in-picture) but keeps the connections. */
+    public synchronized void pause() {
+        if (started && !paused && source != null) {
+            source.stop();
+            paused = true;
+        }
+    }
+
+    public synchronized void resume() {
+        if (started && paused && source != null) {
+            paused = !source.start(this);
+        }
+    }
+
+    /** Recenter: yaw only, or a full reset (yaw + tilt reference). */
+    public void recenter(boolean full) {
+        int action = full ? VrProtocol.USER_ACTION_RESET_FULL : VrProtocol.USER_ACTION_RESET_YAW;
+        for (VrDestination d : destinations) {
+            d.sendUserAction(action);
+        }
+    }
+
+    @Override
+    public void onPose(float[] qXyzw, float[] linearAccel, long timestampNs) {
+        long tsUs = timestampNs / 1000L;
+        // Sensor thread. The copy-on-write list makes this safe against a concurrent stop().
+        for (VrDestination d : destinations) {
+            d.sendPose(qXyzw, linearAccel, tsUs);
+        }
+    }
+
+    private PoseSource createSource(Handler handler) {
+        SensorManager sm = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
+        int periodUs = settings.sensorRateHz > 0 ? 1_000_000 / settings.sensorRateHz : 0;
+        switch (settings.fusionMode) {
+            case SYSTEM_MAG:
+                return new SystemFusionPoseSource(sm, handler, true, settings.sendAccel, periodUs);
+            case MADGWICK_IMU:
+                return new ImuFusionPoseSource(sm, handler, new MadgwickFilter(MadgwickFilter.DEFAULT_BETA),
+                        "Madgwick", false, settings.sendAccel, periodUs);
+            case MADGWICK_MARG:
+                return new ImuFusionPoseSource(sm, handler, new MadgwickFilter(MadgwickFilter.DEFAULT_BETA),
+                        "Madgwick", true, settings.sendAccel, periodUs);
+            case MAHONY_IMU:
+                return new ImuFusionPoseSource(sm, handler,
+                        new MahonyFilter(MahonyFilter.DEFAULT_KP, MahonyFilter.DEFAULT_KI),
+                        "Mahony", false, settings.sendAccel, periodUs);
+            case MAHONY_MARG:
+                return new ImuFusionPoseSource(sm, handler,
+                        new MahonyFilter(MahonyFilter.DEFAULT_KP, MahonyFilter.DEFAULT_KI),
+                        "Mahony", true, settings.sendAccel, periodUs);
+            case SYSTEM_GAME:
+            default:
+                return new SystemFusionPoseSource(sm, handler, false, settings.sendAccel, periodUs);
+        }
+    }
+
+    private static String stripBrackets(String host) {
+        if (host != null && host.startsWith("[") && host.endsWith("]")) {
+            return host.substring(1, host.length() - 1);
+        }
+        return host;
+    }
+}
