@@ -279,4 +279,21 @@
     <string name="summary_vr_forward_gamepads">Envia ao PC os controles conectados a este aparelho durante o modo VR</string>
     <string name="title_vr_extra_destinations">Destinos extras da pose</string>
     <string name="summary_vr_extra_destinations">Envia a pose também para servidores compatíveis com SlimeVR, como host:porta separados por vírgula</string>
+    <string name="title_vr_render">Renderização para lentes</string>
+    <string name="summary_vr_render">Mostra o vídeo em dois olhos com correção da distorção das lentes do visor. Desligado: vídeo normal, só envia a pose</string>
+    <string name="title_vr_viewer">Visor VR</string>
+    <string name="summary_vr_viewer">Perfil de lentes e geometria do óculos que segura o celular</string>
+    <string name="vr_viewer_cardboard_2015">Cardboard 2015 e similares (aproximado)</string>
+    <string name="vr_viewer_cardboard_v1">Cardboard v1 (2014)</string>
+    <string name="vr_viewer_custom">Personalizado (valores abaixo)</string>
+    <string name="title_vr_image_fov">Campo de visão da imagem (graus)</string>
+    <string name="summary_vr_image_fov">FOV horizontal de cada olho renderizado no PC. Precisa bater com o driver do SteamVR (padrão 90)</string>
+    <string name="title_vr_screen_width_mm">Largura da tela (mm)</string>
+    <string name="summary_vr_screen_width_mm">Largura física da tela na horizontal. 0 usa o valor informado pelo aparelho</string>
+    <string name="title_vr_custom_ipd_mm">Personalizado: distância entre as lentes (mm)</string>
+    <string name="title_vr_custom_screen_lens_mm">Personalizado: distância da tela às lentes (mm)</string>
+    <string name="title_vr_custom_tray_lens_mm">Personalizado: da base ao centro da lente (mm)</string>
+    <string name="title_vr_custom_k1">Personalizado: distorção k1</string>
+    <string name="title_vr_custom_k2">Personalizado: distorção k2</string>
+    <string name="title_vr_custom_fov">Personalizado: campo de visão da lente por lado (graus)</string>
 </resources>

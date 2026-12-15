@@ -37,4 +37,13 @@ public class VrSettingsTest {
         assertArrayEquals(a, VrSettings.macFromId("abc"));
         assertEquals(0x02, a[0] & 0x03);
     }
+
+    @Test
+    public void parsesFloatsWithCommaOrDot() {
+        assertEquals(0.34f, VrSettings.parseFloat("0,34", 1f), 1e-6);
+        assertEquals(0.55f, VrSettings.parseFloat(" 0.55 ", 1f), 1e-6);
+        assertEquals(1f, VrSettings.parseFloat("abc", 1f), 0);
+        assertEquals(1f, VrSettings.parseFloat("NaN", 1f), 0);
+        assertEquals(1f, VrSettings.parseFloat(null, 1f), 0);
+    }
 }
