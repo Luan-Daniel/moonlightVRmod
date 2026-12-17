@@ -38,4 +38,28 @@ public class PoseHistoryTest {
         assertFalse(h.latest(e));
         assertFalse(h.find(1, e));
     }
+
+    @Test
+    public void framePoseDeltaByFullId() {
+        PoseHistory h = new PoseHistory();
+        h.add(7, new float[]{0, 0, 0, 1}, 1);
+        h.add(8, new float[]{0, 0, 0, 1}, 2);
+        PoseHistory.Entry e = new PoseHistory.Entry();
+        assertTrue(h.find(7, e));
+        assertFalse(e.hasFrameDelta);
+        assertEquals(1f, e.frameDelta[3], 0f);
+
+        assertTrue(h.setFrameDelta(7, new float[]{0f, 0.6f, 0f, 0.8f}));
+        assertFalse(h.setFrameDelta(9, new float[]{0f, 0f, 0f, 1f}));
+        assertTrue(h.find(7, e));
+        assertTrue(e.hasFrameDelta);
+        assertEquals(0.6f, e.frameDelta[1], 0f);
+
+        // The slot is reused: the delta must not stick to the new pose
+        for (int i = 0; i < PoseHistory.CAPACITY; i++) {
+            h.add(100 + i, new float[]{0, 0, 0, 1}, i);
+        }
+        assertTrue(h.find(100 + PoseHistory.CAPACITY - 2, e));
+        assertFalse(e.hasFrameDelta);
+    }
 }

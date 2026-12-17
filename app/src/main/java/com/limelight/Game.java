@@ -2304,6 +2304,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         VrVideoRenderer r = vrRenderer;
         if (r != null) {
             r.setPoseHistory(vrSession.getPoseHistory());
+            // Protocol v2: the bridge says what the driver really renders (FOV, mark, layout)
+            vrSession.setRenderInfoListener(r::setRenderInfo);
         }
     }
 
@@ -2313,6 +2315,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             r.setPoseHistory(null);
         }
         if (vrSession != null) {
+            vrSession.setRenderInfoListener(null);
             vrSession.stop();
             vrSession = null;
         }

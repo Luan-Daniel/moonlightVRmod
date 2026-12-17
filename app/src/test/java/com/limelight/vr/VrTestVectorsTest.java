@@ -95,4 +95,67 @@ public class VrTestVectorsTest {
         assertEquals(VrProtocol.ServerPacketKind.SENSOR_INFO_ACK, p.kind);
         assertEquals(0, p.value);
     }
+
+    private static final class Collected implements VrProtocol.BridgeExtensionHandler {
+        final java.util.List<VrProtocol.RenderInfo> infos = new java.util.ArrayList<>();
+        final java.util.List<VrProtocol.FramePose> poses = new java.util.ArrayList<>();
+
+        @Override
+        public void onRenderInfo(VrProtocol.RenderInfo info) {
+            infos.add(info);
+        }
+
+        @Override
+        public void onFramePose(VrProtocol.FramePose pose) {
+            poses.add(pose);
+        }
+    }
+
+    @Test
+    public void parserReadsRenderInfo() {
+        byte[] v = VECTORS.get("render_info");
+        assertNotNull(v);
+        assertEquals(VrProtocol.ServerPacketKind.BUNDLE, VrProtocol.parseServerPacket(v, v.length).kind);
+        Collected c = new Collected();
+        VrProtocol.parseBridgeBundle(v, v.length, c);
+        assertEquals(1, c.infos.size());
+        assertEquals(0, c.poses.size());
+        VrProtocol.RenderInfo r = c.infos.get(0);
+        assertEquals(1200, r.eyeWidth);
+        assertEquals(1080, r.eyeHeight);
+        assertEquals(0, r.imageTop);
+        assertEquals(16, r.markCellPx);
+        assertEquals(VrProtocol.RENDER_FLAG_FRAME_POSE, r.flags);
+        assertEquals(1.25f, r.tanOuter, 0f);
+        assertEquals(1.0f, r.tanInner, 0f);
+        assertEquals(1.5f, r.tanUp, 0f);
+        assertEquals(1.5f, r.tanDown, 0f);
+    }
+
+    @Test
+    public void parserReadsFramePose() {
+        byte[] v = VECTORS.get("frame_pose");
+        assertNotNull(v);
+        Collected c = new Collected();
+        VrProtocol.parseBridgeBundle(v, v.length, c);
+        assertEquals(1, c.poses.size());
+        VrProtocol.FramePose f = c.poses.get(0);
+        assertEquals(0x0102030405L, f.poseId);
+        assertEquals(77L, f.frameIndex);
+        assertEquals(0f, f.delta[0], 0f);
+        assertEquals(0.6f, f.delta[1], 1e-6f);
+        assertEquals(0f, f.delta[2], 0f);
+        assertEquals(0.8f, f.delta[3], 1e-6f);
+        assertEquals(0.025f, f.predictionSeconds, 1e-6f);
+    }
+
+    @Test
+    public void parserSurvivesTruncatedBundles() {
+        byte[] v = VECTORS.get("frame_pose");
+        Collected c = new Collected();
+        for (int len = 0; len < v.length; len++) {
+            VrProtocol.parseBridgeBundle(v, len, c);
+        }
+        assertEquals(0, c.poses.size());
+    }
 }

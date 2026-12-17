@@ -7,6 +7,11 @@ e o que testar no celular.
 
 ### Mudanças
 
+- Protocolo v2 com a ponte (precisa do sunshineVRbridge PR 4): o app usa o **FOV que o driver
+  realmente renderiza** (RENDER_INFO), inclusive assimétrico ou com overscan, e a faixa do
+  mark acima dos olhos. Com a **predição nativa do SteamVR** ligada na ponte, a reprojeção
+  usa a rotação de fato renderizada (FRAME_POSE).
+
 - Duas builds a cada CI: **original** (nome e ID do Moonlight, artefato `apks-original`) e
   **Moonlight VR** (`com.limelight.vrmod`, artefato `apks-vrmod`), que instala ao lado do
   Moonlight oficial e da original.
@@ -31,3 +36,9 @@ e o que testar no celular.
 4. Mudar a porta da ponte para um valor inválido (0 ou 70000): deve aparecer um aviso e o
    valor antigo continua.
 5. Repetir o teste das teclas de volume (recentro) nas duas builds.
+6. Com a ponte do PR 4: testar `fov = symmetric`, depois `asymmetric` no `[render]` do
+   `sunshineVRbridge.ini`. A imagem deve continuar com a escala certa (objetos sem esticar
+   nem "nadar" quando a cabeça gira). Com a faixa do mark ligada, o retângulo do canto deve
+   sumir de vez.
+7. Com a predição do SteamVR ligada na ponte e a reprojeção ligada no app: a imagem não deve
+   "passar do ponto" ao parar de girar a cabeça.

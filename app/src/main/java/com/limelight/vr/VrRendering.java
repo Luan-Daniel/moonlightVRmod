@@ -15,8 +15,8 @@ public final class VrRendering {
     private static final float METERS_PER_INCH = 0.0254f;
 
     /**
-     * The bridge's SteamVR driver renders a symmetric FOV for now (the wider side of each
-     * axis), so the client maps the image the same way. Flip when the driver goes asymmetric.
+     * Until the bridge sends RENDER_INFO (protocol v2, which then gives the real FOV), assume
+     * the driver's default: a symmetric FOV with the wider side of each axis.
      */
     static final boolean DRIVER_FOV_IS_SYMMETRIC = true;
 

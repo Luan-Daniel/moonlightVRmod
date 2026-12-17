@@ -91,4 +91,20 @@ public class ReprojectionTest {
         assertEquals(Reprojection.Mount.LANDSCAPE_RIGHT, Reprojection.Mount.fromDisplayRotation(3));
         assertEquals(Reprojection.Mount.PORTRAIT, Reprojection.Mount.fromDisplayRotation(0));
     }
+
+    @Test
+    public void framePoseDeltaIsTakenOut() {
+        // SteamVR rendered 4 degrees further left than the sample (prediction). If the head
+        // really got there, nothing is left to warp.
+        float[] rendered = axisAngle(0f, 0f, 1f, 15);
+        float[] predictedHead = axisAngle(0f, 1f, 0f, 4); // head axes: +Y is up
+        float[] now = Reprojection.mul(rendered, axisAngle(1f, 0f, 0f, 4)); // device +X = head up
+        float[] m = new float[9];
+        float angle = Reprojection.delta(rendered, predictedHead, now, Reprojection.Mount.LANDSCAPE_LEFT, m);
+        assertEquals(0f, angle, 1e-3);
+
+        // Without the delta the same motion would be warped by 4 degrees
+        angle = Reprojection.delta(rendered, null, now, Reprojection.Mount.LANDSCAPE_LEFT, m);
+        assertEquals(Math.toRadians(4), angle, 1e-4);
+    }
 }

@@ -21,7 +21,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Lifecycle, driven by Game: {@link #start} when the stream connects, {@link #pause} /
  * {@link #resume} around picture-in-picture, {@link #stop} when the stream ends.</p>
  */
-public final class VrSession implements PoseSource.Listener {
+public final class VrSession implements PoseSource.Listener, VrProtocol.BridgeExtensionHandler {
+    /** Told when the bridge reports a new RENDER_INFO. Called on a network thread. */
+    public interface RenderInfoListener {
+        void onRenderInfo(VrProtocol.RenderInfo info);
+    }
+
     private final Context context;
     private final VrSettings settings;
     private final String pcHost;
@@ -35,6 +40,8 @@ public final class VrSession implements PoseSource.Listener {
     private boolean started;
     private boolean paused;
     private volatile VrProtocol.DisplayInfo displayInfo;
+    private volatile VrProtocol.RenderInfo renderInfo;
+    private volatile RenderInfoListener renderInfoListener;
 
     public VrSession(Context context, VrSettings settings, String pcHost) {
         this.context = context.getApplicationContext();
@@ -69,6 +76,7 @@ public final class VrSession implements PoseSource.Listener {
         }
         for (VrDestination d : destinations) {
             d.setDisplayInfo(displayInfo);
+            d.setExtensionHandler(this);
             d.start();
         }
 
@@ -132,6 +140,33 @@ public final class VrSession implements PoseSource.Listener {
         if (info != null) {
             LimeLog.info("VR: display info " + info);
         }
+    }
+
+    /** Gets every new RENDER_INFO, and the current one right away if there is one. */
+    public void setRenderInfoListener(RenderInfoListener listener) {
+        renderInfoListener = listener;
+        VrProtocol.RenderInfo info = renderInfo;
+        if (listener != null && info != null) {
+            listener.onRenderInfo(info);
+        }
+    }
+
+    @Override
+    public void onRenderInfo(VrProtocol.RenderInfo info) {
+        if (info.equals(renderInfo)) {
+            return;
+        }
+        renderInfo = info;
+        LimeLog.info("VR: render info " + info);
+        RenderInfoListener l = renderInfoListener;
+        if (l != null) {
+            l.onRenderInfo(info);
+        }
+    }
+
+    @Override
+    public void onFramePose(VrProtocol.FramePose pose) {
+        poseHistory.setFrameDelta(pose.poseId, pose.delta);
     }
 
     /**

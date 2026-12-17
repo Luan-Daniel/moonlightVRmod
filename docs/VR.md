@@ -116,6 +116,21 @@ como o celular está no visor (paisagem esquerda ou direita, pela rotação da t
 predição própria: a pose atual é a última amostra enviada, e a predição fica com o SteamVR.
 Acima de 30° de diferença a reprojeção é pulada naquele quadro.
 
+### Protocolo v2: RENDER_INFO e FRAME_POSE
+
+Com a ponte nova (sunshineVRbridge PR 4), a ponte manda ao celular duas extensões dentro de
+bundles (detalhes no `docs/protocol.md` da ponte):
+
+- **RENDER_INFO** (`0x564D0005`): tamanho de cada olho, linhas acima dos olhos (faixa do
+  mark, `image_top`), tamanho da célula do mark e as tangentes que o driver de fato
+  renderiza. O app passa a mapear a imagem com elas (`render/FrameLayout`), então o FOV
+  simétrico, assimétrico ou personalizado configurado na ponte funciona sem mexer no celular.
+  Sem RENDER_INFO o app supõe o padrão antigo (metades do quadro, FOV simétrico, células de
+  16 px).
+- **FRAME_POSE** (`0x564D0006`): quando o SteamVR prediz a pose, a rotação renderizada é
+  `head(pose_id) · delta`. O app guarda o `delta` no `PoseHistory` e a reprojeção desconta:
+  `warp = delta⁻¹ · M⁻¹ · q_renderizado⁻¹ · q_atual · M`. Sem FRAME_POSE, `delta` = identidade.
+
 ## Protocolo (v0)
 
 É o protocolo UDP de trackers do SlimeVR, mais duas extensões. A especificação de referência
@@ -191,6 +206,7 @@ Tudo fica em `com.limelight.vr`, e o código original do Moonlight muda só em p
 | `render/VrVideoRenderer` | Thread GL: `SurfaceTexture` do decoder → dois olhos na tela, leitura do pose mark |
 | `render/PoseMark` | Decodificação do pose mark (mesmas regras da ponte) |
 | `render/Reprojection` | Matemática da reprojeção só de rotação |
+| `render/FrameLayout` | Onde ficam os olhos e o mark no quadro e o FOV de cada olho (RENDER_INFO) |
 | `render/VrFrameStats` | Taxa de leitura do mark, latência pose → tela, ângulo do timewarp |
 | `PoseHistory` | Últimas poses enviadas à ponte, por ID |
 | `VrRendering` | Liga o renderizador ao `Game` (tamanho físico da tela, configurações) |

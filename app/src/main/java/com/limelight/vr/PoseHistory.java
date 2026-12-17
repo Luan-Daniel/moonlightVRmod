@@ -16,6 +16,8 @@ public final class PoseHistory {
     private final long[] ids = new long[CAPACITY];
     private final float[] quats = new float[CAPACITY * 4];
     private final long[] sensorTsUs = new long[CAPACITY];
+    private final float[] frameDeltas = new float[CAPACITY * 4];
+    private final boolean[] hasFrameDelta = new boolean[CAPACITY];
     private int next;
     private int count;
 
@@ -25,12 +27,19 @@ public final class PoseHistory {
         /** x, y, z, w */
         public final float[] q = new float[4];
         public long sensorTimestampUs;
+        /**
+         * From the bridge's FRAME_POSE (v2): rendered head rotation = head(pose) * frameDelta,
+         * in head axes. Identity when the bridge sent none (no SteamVR prediction).
+         */
+        public final float[] frameDelta = {0f, 0f, 0f, 1f};
+        public boolean hasFrameDelta;
     }
 
     public synchronized void add(long poseId, float[] qXyzw, long sensorTimestampUs) {
         ids[next] = poseId;
         System.arraycopy(qXyzw, 0, quats, next * 4, 4);
         sensorTsUs[next] = sensorTimestampUs;
+        hasFrameDelta[next] = false;
         next = (next + 1) % CAPACITY;
         if (count < CAPACITY) {
             count++;
@@ -56,6 +65,24 @@ public final class PoseHistory {
         return false;
     }
 
+    /**
+     * Records the bridge's FRAME_POSE for a pose (full 64-bit ID). A later one for the same
+     * pose replaces it: frames that reuse a pose are rare and close in time.
+     *
+     * @return false if the pose is not in the history
+     */
+    public synchronized boolean setFrameDelta(long poseId, float[] deltaXyzw) {
+        for (int k = 1; k <= count; k++) {
+            int i = (next - k + CAPACITY) % CAPACITY;
+            if (ids[i] == poseId) {
+                System.arraycopy(deltaXyzw, 0, frameDeltas, i * 4, 4);
+                hasFrameDelta[i] = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return false if no pose was sent yet */
     public synchronized boolean latest(Entry out) {
         if (count == 0) {
@@ -74,5 +101,14 @@ public final class PoseHistory {
         out.poseId = ids[i];
         System.arraycopy(quats, i * 4, out.q, 0, 4);
         out.sensorTimestampUs = sensorTsUs[i];
+        out.hasFrameDelta = hasFrameDelta[i];
+        if (hasFrameDelta[i]) {
+            System.arraycopy(frameDeltas, i * 4, out.frameDelta, 0, 4);
+        } else {
+            out.frameDelta[0] = 0f;
+            out.frameDelta[1] = 0f;
+            out.frameDelta[2] = 0f;
+            out.frameDelta[3] = 1f;
+        }
     }
 }

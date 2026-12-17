@@ -51,10 +51,25 @@ public final class Reprojection {
      * @return the rotation angle of delta in radians
      */
     public static float delta(float[] qRendered, float[] qNow, Mount mount, float[] outMat3) {
+        return delta(qRendered, null, qNow, mount, outMat3);
+    }
+
+    /**
+     * Same, when SteamVR predicted the pose: the frame was rendered at
+     * {@code head(qRendered) * frameDelta} (bridge FRAME_POSE, head axes), so the warp is
+     * {@code frameDelta^-1 * M^-1 * q_rendered^-1 * q_now * M}.
+     *
+     * @param frameDelta x y z w, or null for none (identity)
+     */
+    public static float delta(float[] qRendered, float[] frameDelta, float[] qNow, Mount mount,
+                              float[] outMat3) {
         // d = q_rendered^-1 * q_now (unit quaternions: the inverse is the conjugate)
         float[] d = mul(conj(normalize(qRendered)), normalize(qNow));
         float[] m = mountQuat(mount);
         float[] h = mul(mul(conj(m), d), m);
+        if (frameDelta != null) {
+            h = mul(conj(normalize(frameDelta)), h);
+        }
         toMat3(h, outMat3);
         float w = Math.min(1f, Math.abs(h[3]));
         return 2f * (float) Math.acos(w);
