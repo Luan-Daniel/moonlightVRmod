@@ -156,6 +156,12 @@
             android:title="@string/title_vr_send_display_info"
             android:summary="@string/summary_vr_send_display_info"
             android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="vr_reprojection"
+            android:title="@string/title_vr_reprojection"
+            android:summary="@string/summary_vr_reprojection"
+            android:dependency="vr_render"
+            android:defaultValue="false" />
         <EditTextPreference
             android:key="vr_image_fov"
             android:title="@string/title_vr_image_fov"

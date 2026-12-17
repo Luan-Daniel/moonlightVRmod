@@ -112,6 +112,10 @@ android {
     }
 
     flavorDimensions.add("root")
+    // VR mod: "original" keeps Moonlight's app name and ID (with upstream's build type
+    // suffixes, see the release block below); "vrmod" installs next to it and next to the
+    // official Moonlight. App labels per variant are set in androidComponents below.
+    flavorDimensions.add("brand")
 
     buildFeatures {
         buildConfig = true
@@ -145,6 +149,15 @@ android {
             applicationId "com.limelight"
             dimension "root"
             buildConfigField "boolean", "ROOT_BUILD", "false"
+        }
+
+        original {
+            dimension "brand"
+        }
+
+        vrmod {
+            dimension "brand"
+            applicationIdSuffix ".vrmod"
         }
     }
 
@@ -226,6 +239,25 @@ android {
         }
     }
 
+}
+
+// App labels: the build types above set Moonlight's own; the vrmod flavor gets its own name
+// so the two builds can be told apart on the launcher.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (!variant.productFlavors.any { it.second == "vrmod" }) {
+            return
+        }
+        def debug = variant.buildType == "debug"
+        def labels = [
+                app_label     : debug ? "Moonlight VR (Debug)" : "Moonlight VR",
+                app_label_root: debug ? "Moonlight VR (Root Debug)" : "Moonlight VR (Root)",
+        ]
+        labels.each { name, value ->
+            variant.resValues.put(variant.makeResValueKey("string", name),
+                    new com.android.build.api.variant.ResValue(value, null))
+        }
+    }
 }
 
 dependencies {

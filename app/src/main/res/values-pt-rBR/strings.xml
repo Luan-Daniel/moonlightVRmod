@@ -317,5 +317,8 @@
     <string name="title_vr_custom_k2">Personalizado: distorção k2</string>
     <string name="title_vr_custom_fov">Personalizado: campo de visão da lente por lado (graus)</string>
     <string name="title_vr_send_display_info">Enviar dados da tela à ponte</string>
+    <string name="title_vr_reprojection">Reprojeção (experimental)</string>
+    <string name="summary_vr_reprojection">Gira cada quadro pelo movimento da cabeça desde que o PC o renderizou (timewarp só de rotação). Precisa da marca de pose do driver do SunshineVRBridge</string>
+    <string name="vr_invalid_port">Porta inválida: use um número de 1 a 65535</string>
     <string name="summary_vr_send_display_info">O PC renderiza com a resolução, a taxa de atualização e o campo de visão das lentes deste celular (precisa do driver do SunshineVRBridge; desligue com o VRto3D)</string>
 </resources>

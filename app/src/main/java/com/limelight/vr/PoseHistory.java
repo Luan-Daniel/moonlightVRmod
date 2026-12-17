@@ -1,0 +1,78 @@
+package com.limelight.vr;
+
+/**
+ * The last poses sent to the bridge, by pose ID (the bundle's packet number, see the
+ * bridge's docs/protocol.md). The renderer reads the pose ID from each frame's pose mark and
+ * looks up here which orientation the PC rendered that frame with and when it was sensed.
+ *
+ * <p>Written by the sensor thread, read by the render thread. Rotations are the raw phone
+ * rotation (device to world, Android rotation vector frame), before any recenter or axis
+ * change done by the bridge.</p>
+ */
+public final class PoseHistory {
+    /** About 1 s of poses at 500 Hz: more than the PC ever lags behind. */
+    public static final int CAPACITY = 512;
+
+    private final long[] ids = new long[CAPACITY];
+    private final float[] quats = new float[CAPACITY * 4];
+    private final long[] sensorTsUs = new long[CAPACITY];
+    private int next;
+    private int count;
+
+    /** One pose, copied out so the caller does not hold the lock. */
+    public static final class Entry {
+        public long poseId;
+        /** x, y, z, w */
+        public final float[] q = new float[4];
+        public long sensorTimestampUs;
+    }
+
+    public synchronized void add(long poseId, float[] qXyzw, long sensorTimestampUs) {
+        ids[next] = poseId;
+        System.arraycopy(qXyzw, 0, quats, next * 4, 4);
+        sensorTsUs[next] = sensorTimestampUs;
+        next = (next + 1) % CAPACITY;
+        if (count < CAPACITY) {
+            count++;
+        }
+    }
+
+    /**
+     * Finds the pose whose ID matches {@code poseId32} in its low 32 bits (the pose mark only
+     * carries 32 bits).
+     *
+     * @return false if it is not (or no longer) in the history
+     */
+    public synchronized boolean find(long poseId32, Entry out) {
+        long want = poseId32 & 0xFFFFFFFFL;
+        // Newest first: a frame is almost always for a recent pose
+        for (int k = 1; k <= count; k++) {
+            int i = (next - k + CAPACITY) % CAPACITY;
+            if ((ids[i] & 0xFFFFFFFFL) == want) {
+                copy(i, out);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return false if no pose was sent yet */
+    public synchronized boolean latest(Entry out) {
+        if (count == 0) {
+            return false;
+        }
+        copy((next - 1 + CAPACITY) % CAPACITY, out);
+        return true;
+    }
+
+    public synchronized void clear() {
+        next = 0;
+        count = 0;
+    }
+
+    private void copy(int i, Entry out) {
+        out.poseId = ids[i];
+        System.arraycopy(quats, i * 4, out.q, 0, 4);
+        out.sensorTimestampUs = sensorTsUs[i];
+    }
+}

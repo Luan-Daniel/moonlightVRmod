@@ -115,11 +115,17 @@ public final class VrDestination {
         displayInfoDirty = true;
     }
 
-    /** Sends one pose sample. Dropped silently until the destination is streaming. */
-    public void sendPose(float[] q, float[] linearAccel, long sensorTimestampUs) {
+    /**
+     * Sends one pose sample. Dropped silently until the destination is streaming.
+     *
+     * @return the packet number it went out with (the pose ID for the bridge), or 0 if
+     *         it was dropped
+     */
+    public long sendPose(float[] q, float[] linearAccel, long sensorTimestampUs) {
         if (state != State.STREAMING) {
-            return;
+            return 0;
         }
+        long poseId;
         synchronized (this) {
             VrProtocol.DisplayInfo di = null;
             if (isBridge && displayInfo != null) {
@@ -130,13 +136,19 @@ public final class VrDestination {
                     lastDisplayInfoMs = now;
                 }
             }
-            int len = VrProtocol.writePose(sendBuffer, nextPacketNumber(), q, linearAccel,
+            poseId = nextPacketNumber();
+            int len = VrProtocol.writePose(sendBuffer, poseId, q, linearAccel,
                     isBridge, sensorTimestampUs, VrClock.nowUs(), di);
             send(len);
         }
         if (isBridge) {
             stats.onPoseSent(sensorTimestampUs);
         }
+        return poseId;
+    }
+
+    public boolean isBridge() {
+        return isBridge;
     }
 
     /** Asks the server to recenter (yaw or full reset). */

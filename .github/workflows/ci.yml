@@ -42,11 +42,28 @@ jobs:
       - name: Build and check
         run: ./gradlew build
 
-      - name: Upload APKs
+      # Two builds of the same code: "original" keeps Moonlight's name and app ID,
+      # "vrmod" is "Moonlight VR" (com.limelight.vrmod) and installs next to it.
+      # The debug APKs are the ones to install; release APKs are unsigned.
+      - name: Upload APKs (original name and ID)
         uses: actions/upload-artifact@v7
         with:
-          name: apks
-          path: app/build/outputs/apk/**/*.apk
+          name: apks-original
+          path: app/build/outputs/apk/nonRootOriginal/**/*.apk
+          if-no-files-found: warn
+
+      - name: Upload APKs (Moonlight VR, own ID)
+        uses: actions/upload-artifact@v7
+        with:
+          name: apks-vrmod
+          path: app/build/outputs/apk/nonRootVrmod/**/*.apk
+          if-no-files-found: warn
+
+      - name: Upload APKs (root builds, Android 7.1 and older)
+        uses: actions/upload-artifact@v7
+        with:
+          name: apks-root
+          path: app/build/outputs/apk/root*/**/*.apk
           if-no-files-found: warn
 
       - name: Upload lint reports

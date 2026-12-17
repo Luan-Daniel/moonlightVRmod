@@ -373,5 +373,8 @@
     <string name="title_vr_custom_k2">Custom: distortion k2</string>
     <string name="title_vr_custom_fov">Custom: lens field of view per side (degrees)</string>
     <string name="title_vr_send_display_info">Send display data to the bridge</string>
+    <string name="title_vr_reprojection">Reprojection (experimental)</string>
+    <string name="summary_vr_reprojection">Turns each frame by the head motion since the PC rendered it (rotation-only timewarp). Needs the SunshineVRBridge driver\'s pose mark</string>
+    <string name="vr_invalid_port">Invalid port: use a number from 1 to 65535</string>
     <string name="summary_vr_send_display_info">The PC renders with this phone\'s resolution, refresh rate and lens field of view (needs the SunshineVRBridge driver; turn off with VRto3D)</string>
 </resources>

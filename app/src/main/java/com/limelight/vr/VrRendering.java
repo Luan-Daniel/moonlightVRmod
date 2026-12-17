@@ -7,6 +7,7 @@ import android.view.Surface;
 
 import com.limelight.LimeLog;
 import com.limelight.vr.render.DistortionMesh;
+import com.limelight.vr.render.Reprojection;
 import com.limelight.vr.render.VrVideoRenderer;
 
 /** Glue between Game and the VR video renderer. */
@@ -49,6 +50,8 @@ public final class VrRendering {
         c.viewer = settings.viewer;
         c.videoWidth = videoWidth;
         c.videoHeight = videoHeight;
+        c.reproject = settings.reprojection;
+        c.mount = Reprojection.Mount.fromDisplayRotation(display.getRotation());
         if (settings.screenWidthMm > 0) {
             c.screenWidthMeters = settings.screenWidthMm / 1000f;
             c.screenHeightMeters = c.screenWidthMeters * outputHeight / outputWidth;

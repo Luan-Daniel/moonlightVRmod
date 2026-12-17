@@ -11,6 +11,8 @@ import android.opengl.GLES20;
 import android.view.Surface;
 
 import com.limelight.LimeLog;
+import com.limelight.vr.PoseHistory;
+import com.limelight.vr.VrClock;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -25,8 +27,13 @@ import java.nio.ShortBuffer;
  * view) on a dedicated GL thread: the left half of the frame goes to the left eye and the
  * right half to the right eye, each through the viewer's lens distortion mesh.</p>
  *
- * <p>Uses OpenGL ES 2.0 so it runs everywhere the rest of the app does. Reprojection (C3)
- * will hook into {@link #drawFrame} with a rotation per frame.</p>
+ * <p>Before drawing, it reads the driver's pose mark from the frame (a tiny render pass and
+ * a 12 x 4 pixel read back), looks the pose ID up in the {@link PoseHistory} and measures
+ * how old the frame's pose is. With reprojection on, each eye's view directions are rotated
+ * by the head motion since that pose before they are mapped into the frame (rotation-only
+ * timewarp, see {@link Reprojection}).</p>
+ *
+ * <p>Uses OpenGL ES 2.0 so it runs everywhere the rest of the app does.</p>
  */
 public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableListener {
     public static final class Config {
@@ -47,6 +54,12 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
          * docs/pose-mark.md) instead of showing it to the user.
          */
         public boolean hidePoseMark = true;
+        /** Read the pose mark of every frame (pose ID, latency stats, reprojection). */
+        public boolean readPoseMark = true;
+        /** Rotation-only reprojection with the pose from the mark. Needs readPoseMark. */
+        public boolean reproject;
+        /** How the phone sits in the viewer, for the reprojection's head axes. */
+        public Reprojection.Mount mount = Reprojection.Mount.LANDSCAPE_LEFT;
     }
 
     /**
@@ -57,14 +70,59 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     static final int POSE_MARK_WIDTH_PX = 12 * 16 + 8;
     static final int POSE_MARK_HEIGHT_PX = 4 * 16 + 8;
 
+    // aTan is the direction a vertex shows (tan units, current head pose). uDelta rotates it
+    // into the head pose the frame was rendered with; uImageTan (left, right, bottom, top)
+    // maps that direction into the eye image. With uDelta = identity this is a plain lookup.
     private static final String VERTEX_SHADER =
             "attribute vec2 aPosition;\n" +
-            "attribute vec2 aTexCoord;\n" +
+            "attribute vec2 aTan;\n" +
+            "uniform mat3 uDelta;\n" +
+            "uniform vec4 uImageTan;\n" +
             "varying vec2 vTexCoord;\n" +
             "void main() {\n" +
-            "  vTexCoord = aTexCoord;\n" +
+            "  vec3 d = uDelta * vec3(aTan, -1.0);\n" +
+            "  vec2 t = -d.z > 0.05 ? d.xy / -d.z : vec2(-100.0);\n" +
+            "  vTexCoord = vec2((t.x + uImageTan.x) / (uImageTan.x + uImageTan.y),\n" +
+            "                   (t.y + uImageTan.z) / (uImageTan.z + uImageTan.w));\n" +
             "  gl_Position = vec4(aPosition, 0.0, 1.0);\n" +
             "}\n";
+
+    private static final String MARK_VERTEX_SHADER =
+            "attribute vec2 aPosition;\n" +
+            "void main() {\n" +
+            "  gl_Position = vec4(aPosition, 0.0, 1.0);\n" +
+            "}\n";
+
+    // Drawn into a 12 x 4 target, one pixel per mark cell: the mean of four samples in the
+    // central half of the cell (the edges are blurred by the encoder). Row 0 of the mark is
+    // the top of the frame (v = 1) and the top row of the target.
+    private static final String MARK_FRAGMENT_SHADER =
+            "#extension GL_OES_EGL_image_external : require\n" +
+            "#ifdef GL_FRAGMENT_PRECISION_HIGH\n" +
+            "precision highp float;\n" +
+            "#else\n" +
+            "precision mediump float;\n" +
+            "#endif\n" +
+            "uniform samplerExternalOES uTexture;\n" +
+            "uniform mat4 uTexMatrix;\n" +
+            "uniform vec2 uCell;\n" +
+            "float lum(vec2 uv) {\n" +
+            "  vec3 c = texture2D(uTexture, (uTexMatrix * vec4(uv, 0.0, 1.0)).xy).rgb;\n" +
+            "  return dot(c, vec3(0.299, 0.587, 0.114));\n" +
+            "}\n" +
+            "void main() {\n" +
+            "  float col = floor(gl_FragCoord.x);\n" +
+            "  float row = " + (PoseMark.ROWS - 1) + ".0 - floor(gl_FragCoord.y);\n" +
+            "  vec2 c = vec2((col + 0.5) * uCell.x, 1.0 - (row + 0.5) * uCell.y);\n" +
+            "  vec2 q = uCell * 0.25;\n" +
+            "  float s = lum(c + vec2(-q.x, -q.y)) + lum(c + vec2(q.x, -q.y))\n" +
+            "          + lum(c + vec2(-q.x, q.y)) + lum(c + vec2(q.x, q.y));\n" +
+            "  gl_FragColor = vec4(vec3(s * 0.25), 1.0);\n" +
+            "}\n";
+
+    /** After this many frames in a row without a mark, look for it only now and then. */
+    private static final int MARK_MISSES_BEFORE_BACKOFF = 120;
+    private static final int MARK_BACKOFF_INTERVAL = 30;
 
     // The eye image is one half of the SBS frame: x is squeezed and offset per eye, then the
     // SurfaceTexture transform maps it to the real texture (which may be cropped or flipped).
@@ -112,12 +170,36 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
 
     private int program;
     private int aPosition;
-    private int aTexCoord;
+    private int aTan;
     private int uTexMatrix;
     private int uEyeOffset;
     private int uMarkSize;
+    private int uDelta;
+    private int uImageTan;
     private int textureId;
     private final float[] texMatrix = new float[16];
+
+    // Pose mark reader
+    private int markProgram;
+    private int markAPosition;
+    private int markUTexMatrix;
+    private int markUCell;
+    private int markFramebuffer;
+    private int markTexture;
+    private FloatBuffer markQuad;
+    private final ByteBuffer markPixels =
+            ByteBuffer.allocateDirect(PoseMark.CELLS * 4).order(ByteOrder.nativeOrder());
+    private final int[] markMeans = new int[PoseMark.CELLS];
+    private final PoseMark.Result markResult = new PoseMark.Result();
+    private int markMisses;
+    private boolean markReaderOk;
+
+    private volatile PoseHistory poseHistory;
+    private final PoseHistory.Entry renderedPose = new PoseHistory.Entry();
+    private final PoseHistory.Entry currentPose = new PoseHistory.Entry();
+    private final float[] delta = new float[9];
+    private final VrFrameStats frameStats = new VrFrameStats();
+    private long lastStatsLogUs;
 
     private final EyeBuffers[] eyes = new EyeBuffers[2];
 
@@ -125,10 +207,12 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
 
     private static final class EyeBuffers {
         FloatBuffer positions;
-        FloatBuffer texCoords;
         ShortBuffer indices;
         int indexCount;
         float texOffset;
+        FloatBuffer tanCoords;
+        /** Eye image tangents: left, right, bottom, top. */
+        float[] imageTan;
         /** Pose mark size in eye texture units (0 = nothing to hide). */
         float markU;
         float markV;
@@ -174,6 +258,19 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         synchronized (lock) {
             return decoderSurface;
         }
+    }
+
+    /**
+     * Where to look up the pose ID of each frame. The VR session starts after the renderer
+     * (once the stream is connected), so this is set later; null stops the lookups.
+     */
+    public void setPoseHistory(PoseHistory history) {
+        poseHistory = history;
+    }
+
+    /** Pose mark and latency numbers of the last second. */
+    public VrFrameStats getFrameStats() {
+        return frameStats;
     }
 
     public void onOutputSizeChanged(int width, int height) {
@@ -258,6 +355,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             }
             surfaceTexture.updateTexImage();
             surfaceTexture.getTransformMatrix(texMatrix);
+            prepareFrame();
             drawFrame();
             if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                 int err = EGL14.eglGetError();
@@ -270,6 +368,86 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         }
     }
 
+    /** Reads the pose mark, finds the frame's pose and sets {@link #delta} for this frame. */
+    private void prepareFrame() {
+        Reprojection.identity(delta);
+        long nowUs = VrClock.nowUs();
+        PoseMark.Result mark = readPoseMark() ? markResult : null;
+
+        boolean found = false;
+        long latencyUs = 0;
+        boolean warped = false;
+        float warpDeg = 0f;
+        PoseHistory history = poseHistory;
+        if (mark != null && mark.status == PoseMark.Status.OK && history != null
+                && history.find(mark.poseId, renderedPose)) {
+            found = true;
+            latencyUs = nowUs - renderedPose.sensorTimestampUs;
+            if (config.reproject && history.latest(currentPose)) {
+                float angle = Reprojection.delta(renderedPose.q, currentPose.q, config.mount, delta);
+                if (angle <= Reprojection.MAX_ANGLE_RAD) {
+                    warped = true;
+                    warpDeg = (float) Math.toDegrees(angle);
+                } else {
+                    Reprojection.identity(delta);
+                }
+            }
+        }
+        frameStats.onFrame(nowUs, mark, found, latencyUs, warped, warpDeg);
+
+        if (nowUs - lastStatsLogUs >= 10_000_000L) {
+            lastStatsLogUs = nowUs;
+            String summary = frameStats.summary();
+            if (!summary.isEmpty()) {
+                LimeLog.info(summary);
+            }
+        }
+    }
+
+    /**
+     * Samples the 48 mark cells into a 12 x 4 target and decodes them into {@link #markResult}.
+     *
+     * @return false if the mark was not looked at this frame
+     */
+    private boolean readPoseMark() {
+        if (!markReaderOk) {
+            return false;
+        }
+        if (markMisses >= MARK_MISSES_BEFORE_BACKOFF && framesDrawn % MARK_BACKOFF_INTERVAL != 0) {
+            return false;
+        }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, markFramebuffer);
+        GLES20.glViewport(0, 0, PoseMark.COLS, PoseMark.ROWS);
+        GLES20.glUseProgram(markProgram);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId);
+        GLES20.glUniformMatrix4fv(markUTexMatrix, 1, false, texMatrix, 0);
+        GLES20.glUniform2f(markUCell, (float) PoseMark.DEFAULT_CELL_PX / config.videoWidth,
+                (float) PoseMark.DEFAULT_CELL_PX / config.videoHeight);
+        GLES20.glEnableVertexAttribArray(markAPosition);
+        GLES20.glVertexAttribPointer(markAPosition, 2, GLES20.GL_FLOAT, false, 0, markQuad);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisableVertexAttribArray(markAPosition);
+
+        markPixels.position(0);
+        GLES20.glReadPixels(0, 0, PoseMark.COLS, PoseMark.ROWS, GLES20.GL_RGBA,
+                GLES20.GL_UNSIGNED_BYTE, markPixels);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, outputWidth, outputHeight);
+
+        // Read back rows start at the bottom of the target, which is the last mark row
+        for (int y = 0; y < PoseMark.ROWS; y++) {
+            int row = PoseMark.ROWS - 1 - y;
+            for (int x = 0; x < PoseMark.COLS; x++) {
+                markMeans[row * PoseMark.COLS + x] = markPixels.get((y * PoseMark.COLS + x) * 4) & 0xFF;
+            }
+        }
+        PoseMark.decode(markMeans, markResult);
+        markMisses = markResult.status == PoseMark.Status.NO_MARK ? markMisses + 1 : 0;
+        return true;
+    }
+
     private void drawFrame() {
         GLES20.glClearColor(0, 0, 0, 1);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
@@ -278,6 +456,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId);
         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0);
+        GLES20.glUniformMatrix3fv(uDelta, 1, false, delta, 0);
 
         // Keep each eye inside its half of the screen
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
@@ -287,11 +466,12 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             GLES20.glScissor(i == 0 ? 0 : half, 0, i == 0 ? half : outputWidth - half, outputHeight);
             GLES20.glUniform1f(uEyeOffset, e.texOffset);
             GLES20.glUniform2f(uMarkSize, e.markU, e.markV);
+            GLES20.glUniform4f(uImageTan, e.imageTan[0], e.imageTan[1], e.imageTan[2], e.imageTan[3]);
 
             GLES20.glEnableVertexAttribArray(aPosition);
             GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, e.positions);
-            GLES20.glEnableVertexAttribArray(aTexCoord);
-            GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, e.texCoords);
+            GLES20.glEnableVertexAttribArray(aTan);
+            GLES20.glVertexAttribPointer(aTan, 2, GLES20.GL_FLOAT, false, 0, e.tanCoords);
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, e.indexCount, GLES20.GL_UNSIGNED_SHORT, e.indices);
         }
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
@@ -343,10 +523,12 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     private void setUpGl() {
         program = linkProgram(VERTEX_SHADER, FRAGMENT_SHADER);
         aPosition = GLES20.glGetAttribLocation(program, "aPosition");
-        aTexCoord = GLES20.glGetAttribLocation(program, "aTexCoord");
+        aTan = GLES20.glGetAttribLocation(program, "aTan");
         uTexMatrix = GLES20.glGetUniformLocation(program, "uTexMatrix");
         uEyeOffset = GLES20.glGetUniformLocation(program, "uEyeOffset");
         uMarkSize = GLES20.glGetUniformLocation(program, "uMarkSize");
+        uDelta = GLES20.glGetUniformLocation(program, "uDelta");
+        uImageTan = GLES20.glGetUniformLocation(program, "uImageTan");
         int uTexture = GLES20.glGetUniformLocation(program, "uTexture");
         GLES20.glUseProgram(program);
         GLES20.glUniform1i(uTexture, 0);
@@ -364,11 +546,54 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         surfaceTexture.setDefaultBufferSize(config.videoWidth, config.videoHeight);
         surfaceTexture.setOnFrameAvailableListener(this);
 
+        if (config.readPoseMark) {
+            setUpMarkReader();
+        }
+
         GLES20.glViewport(0, 0, outputWidth, outputHeight);
 
         synchronized (lock) {
             decoderSurface = new Surface(surfaceTexture);
         }
+    }
+
+    /** Program and 12 x 4 render target for the pose mark. Failure only disables the reader. */
+    private void setUpMarkReader() {
+        try {
+            markProgram = linkProgram(MARK_VERTEX_SHADER, MARK_FRAGMENT_SHADER);
+        } catch (RuntimeException e) {
+            LimeLog.warning("VR: pose mark reader disabled: " + e.getMessage());
+            return;
+        }
+        markAPosition = GLES20.glGetAttribLocation(markProgram, "aPosition");
+        markUTexMatrix = GLES20.glGetUniformLocation(markProgram, "uTexMatrix");
+        markUCell = GLES20.glGetUniformLocation(markProgram, "uCell");
+        int markTexUnit = GLES20.glGetUniformLocation(markProgram, "uTexture");
+        GLES20.glUseProgram(markProgram);
+        GLES20.glUniform1i(markTexUnit, 0);
+        markQuad = floatBuffer(new float[]{-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f});
+
+        int[] ids = new int[1];
+        GLES20.glGenTextures(1, ids, 0);
+        markTexture = ids[0];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, markTexture);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, PoseMark.COLS, PoseMark.ROWS, 0,
+                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
+        GLES20.glGenFramebuffers(1, ids, 0);
+        markFramebuffer = ids[0];
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, markFramebuffer);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D, markTexture, 0);
+        int status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glUseProgram(program);
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            LimeLog.warning("VR: pose mark reader disabled: framebuffer status " + status);
+            return;
+        }
+        markReaderOk = true;
     }
 
     private void buildMeshes() {
@@ -379,7 +604,8 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                     config.viewer, config.screenWidthMeters, config.screenHeightMeters, imageTan[i]);
             EyeBuffers e = new EyeBuffers();
             e.positions = floatBuffer(m.positions);
-            e.texCoords = floatBuffer(m.texCoords);
+            e.tanCoords = floatBuffer(m.tanCoords);
+            e.imageTan = imageTan[i];
             e.indices = ByteBuffer.allocateDirect(m.indices.length * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
             e.indices.put(m.indices).position(0);
             e.indexCount = m.indices.length;

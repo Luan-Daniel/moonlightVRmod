@@ -1,0 +1,33 @@
+# Changelog do modo VR
+
+Uma entrada por build entregue para teste, a mais nova primeiro. Cada entrada traz o que mudou
+e o que testar no celular.
+
+## 2026-12-17: duas builds, leitura do pose mark, reprojeção experimental
+
+### Mudanças
+
+- Duas builds a cada CI: **original** (nome e ID do Moonlight, artefato `apks-original`) e
+  **Moonlight VR** (`com.limelight.vrmod`, artefato `apks-vrmod`), que instala ao lado do
+  Moonlight oficial e da original.
+- O app lê o pose mark de cada quadro e sabe com qual pose o PC renderizou.
+- Nova linha `VR:` no overlay de desempenho: taxa de leitura do mark, latência pose → tela e
+  ângulo do timewarp.
+- Reprojeção só de rotação (timewarp), experimental e desligada por padrão:
+  **Configurações > Modo VR > Reprojeção (experimental)**.
+- Porta da ponte: valores inválidos agora são recusados com um aviso, em vez de voltar
+  calados para 6970.
+
+### O que testar
+
+1. Instalar os dois APKs de debug (`apks-original` e `apks-vrmod`) e confirmar que aparecem
+   como "Moonlight (Debug)" e "Moonlight VR (Debug)", lado a lado com o Moonlight oficial.
+2. Com **Mostrar estatísticas de desempenho** ligado, ver a linha `VR:` durante o stream.
+   Esperado: `pose mark` perto de 100% e `pose to screen` estável. Anotar os números.
+3. Ligar **Reprojeção (experimental)** e girar a cabeça devagar e depois rápido:
+   - a imagem deve ficar mais "presa" ao mundo, sem tremer nem andar para o lado contrário;
+   - se a imagem andar para o lado errado ou tremer, anotar em qual eixo (yaw, pitch, roll) e
+     a orientação do celular no visor (topo à esquerda ou à direita).
+4. Mudar a porta da ponte para um valor inválido (0 ou 70000): deve aparecer um aviso e o
+   valor antigo continua.
+5. Repetir o teste das teclas de volume (recentro) nas duas builds.

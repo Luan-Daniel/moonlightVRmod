@@ -19,6 +19,11 @@ public final class DistortionMesh {
     public final float[] positions;
     /** u, v per vertex. */
     public final float[] texCoords;
+    /**
+     * Direction this vertex shows, tan-angle units (x right, y up), per vertex. The
+     * renderer maps it into the eye image itself so it can rotate it first (reprojection).
+     */
+    public final float[] tanCoords;
     /** Triangle list. */
     public final short[] indices;
 
@@ -59,6 +64,7 @@ public final class DistortionMesh {
         int n = RESOLUTION;
         positions = new float[n * n * 2];
         texCoords = new float[n * n * 2];
+        tanCoords = new float[n * n * 2];
         for (int row = 0; row < n; row++) {
             float py = -fovTan[2] + (fovTan[2] + fovTan[3]) * row / (n - 1);
             for (int col = 0; col < n; col++) {
@@ -80,6 +86,8 @@ public final class DistortionMesh {
                 positions[i + 1] = 2 * my / screenHeightMeters - 1;
                 texCoords[i] = (px + imageTan[0]) / imgW;
                 texCoords[i + 1] = (py + imageTan[2]) / imgH;
+                tanCoords[i] = px;
+                tanCoords[i + 1] = py;
             }
         }
 

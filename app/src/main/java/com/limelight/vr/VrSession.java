@@ -26,6 +26,7 @@ public final class VrSession implements PoseSource.Listener {
     private final VrSettings settings;
     private final String pcHost;
     private final VrStats stats = new VrStats();
+    private final PoseHistory poseHistory = new PoseHistory();
     private final List<VrDestination> destinations = new CopyOnWriteArrayList<>();
 
     private HandlerThread sensorThread;
@@ -47,6 +48,11 @@ public final class VrSession implements PoseSource.Listener {
 
     public VrStats getStats() {
         return stats;
+    }
+
+    /** Poses sent to the bridge by pose ID, for the renderer's pose mark lookup. */
+    public PoseHistory getPoseHistory() {
+        return poseHistory;
     }
 
     /** @return false if this phone lacks the sensors for the chosen fusion mode */
@@ -154,7 +160,10 @@ public final class VrSession implements PoseSource.Listener {
         long tsUs = timestampNs / 1000L;
         // Sensor thread. The copy-on-write list makes this safe against a concurrent stop().
         for (VrDestination d : destinations) {
-            d.sendPose(qXyzw, linearAccel, tsUs);
+            long poseId = d.sendPose(qXyzw, linearAccel, tsUs);
+            if (poseId != 0 && d.isBridge()) {
+                poseHistory.add(poseId, qXyzw, tsUs);
+            }
         }
     }
 

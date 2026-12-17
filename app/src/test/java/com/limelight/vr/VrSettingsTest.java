@@ -29,6 +29,12 @@ public class VrSettingsTest {
         assertEquals(6970, VrSettings.parsePort("70000", 6970));
         assertEquals(1234, VrSettings.parsePort(" 1234 ", 6970));
         assertEquals(6970, VrSettings.parsePort(null, 6970));
+        assertEquals(true, VrSettings.isValidPort("7000"));
+        assertEquals(true, VrSettings.isValidPort("65535"));
+        assertEquals(false, VrSettings.isValidPort("0"));
+        assertEquals(false, VrSettings.isValidPort("65536"));
+        assertEquals(false, VrSettings.isValidPort("abc"));
+        assertEquals(false, VrSettings.isValidPort(""));
     }
 
     @Test
