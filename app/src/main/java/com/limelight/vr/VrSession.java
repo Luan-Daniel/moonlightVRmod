@@ -167,6 +167,7 @@ public final class VrSession implements PoseSource.Listener, VrProtocol.BridgeEx
     @Override
     public void onFramePose(VrProtocol.FramePose pose) {
         poseHistory.setFrameDelta(pose.poseId, pose.frameIndex, pose.delta);
+        poseHistory.addFramePose(pose.frameIndex, pose.poseId, pose.delta);
     }
 
     /**

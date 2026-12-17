@@ -92,6 +92,51 @@ public final class PoseHistory {
         return false;
     }
 
+    // FRAME_POSEs by driver frame index, for marks that carry the frame index (RENDER_INFO
+    // flag bit 1, SteamVR prediction on): every frame has its own key
+    private static final int FRAMES = 256;
+    private final long[] frameIdx = new long[FRAMES];
+    private final long[] framePoseIds = new long[FRAMES];
+    private final float[] frameDeltaByIndex = new float[FRAMES * 4];
+    private int frameNext;
+    private int frameCount;
+
+    /** A FRAME_POSE looked up by frame index. */
+    public static final class FrameEntry {
+        public long frameIndex;
+        public long poseId;
+        public final float[] delta = new float[4];
+    }
+
+    /** Records a FRAME_POSE by its driver frame index (and by pose, see setFrameDelta). */
+    public synchronized void addFramePose(long frameIndex, long poseId, float[] deltaXyzw) {
+        frameIdx[frameNext] = frameIndex;
+        framePoseIds[frameNext] = poseId;
+        System.arraycopy(deltaXyzw, 0, frameDeltaByIndex, frameNext * 4, 4);
+        frameNext = (frameNext + 1) % FRAMES;
+        if (frameCount < FRAMES) {
+            frameCount++;
+        }
+    }
+
+    /**
+     * Finds the FRAME_POSE of the frame whose index has these low 32 bits (what the mark
+     * carries). False if none came: the driver could not match that frame, so no warp.
+     */
+    public synchronized boolean findFrame(long frameIndex32, FrameEntry out) {
+        long want = frameIndex32 & 0xFFFFFFFFL;
+        for (int k = 1; k <= frameCount; k++) {
+            int i = (frameNext - k + FRAMES) % FRAMES;
+            if ((frameIdx[i] & 0xFFFFFFFFL) == want) {
+                out.frameIndex = frameIdx[i];
+                out.poseId = framePoseIds[i];
+                System.arraycopy(frameDeltaByIndex, i * 4, out.delta, 0, 4);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return false if no pose was sent yet */
     public synchronized boolean latest(Entry out) {
         if (count == 0) {
@@ -104,6 +149,8 @@ public final class PoseHistory {
     public synchronized void clear() {
         next = 0;
         count = 0;
+        frameNext = 0;
+        frameCount = 0;
     }
 
     private void copy(int i, Entry out) {

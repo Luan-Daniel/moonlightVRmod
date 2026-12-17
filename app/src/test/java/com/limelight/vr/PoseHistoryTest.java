@@ -69,4 +69,23 @@ public class PoseHistoryTest {
         assertFalse(e.hasFrameDelta[0]);
         assertFalse(e.hasFrameDelta[1]);
     }
+
+    @Test
+    public void framePosesByFrameIndex() {
+        PoseHistory h = new PoseHistory();
+        PoseHistory.FrameEntry f = new PoseHistory.FrameEntry();
+        assertFalse(h.findFrame(5, f));
+        h.addFramePose(0x1_0000_0005L, 42, new float[]{0f, 0.6f, 0f, 0.8f});
+        h.addFramePose(0x1_0000_0006L, 42, new float[]{0f, 0.8f, 0f, 0.6f});
+        assertTrue(h.findFrame(5, f));
+        assertEquals(42, f.poseId);
+        assertEquals(0.6f, f.delta[1], 0f);
+        assertTrue(h.findFrame(6, f));
+        assertEquals(0.8f, f.delta[1], 0f);
+        for (int i = 0; i < 300; i++) {
+            h.addFramePose(1000 + i, i, new float[]{0, 0, 0, 1});
+        }
+        assertFalse(h.findFrame(5, f));
+        assertTrue(h.findFrame(1299, f));
+    }
 }

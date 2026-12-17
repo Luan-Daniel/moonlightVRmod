@@ -17,6 +17,8 @@ todos os quadros**. Por isso os testes com e sem reprojeção deram o mesmo resu
 - Com a predição do SteamVR, quadros seguidos costumam ter o mesmo ID de pose com deltas
   diferentes; o app guardava só o último FRAME_POSE de cada ID e podia aplicar o delta do quadro
   errado. Agora guarda um por paridade de quadro do driver e escolhe pela polaridade do mark.
+- Com a ponte 0.2.1 e a predição ligada, o mark traz o número do quadro do driver (RENDER_INFO
+  bit 1) e o app busca o FRAME_POSE exato daquele quadro. Quadro sem FRAME_POSE não é reprojetado.
 
 ### O que testar
 

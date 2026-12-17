@@ -191,6 +191,9 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     private boolean lastMarkInverted;
     /** An inverted mark was seen: the driver alternates it, odd driver frames inverted. */
     private boolean markAlternates;
+    /** RENDER_INFO flag bit 1: the mark carries the driver frame index. */
+    private boolean markIsFrameIndex;
+    private final PoseHistory.FrameEntry frameEntry = new PoseHistory.FrameEntry();
     /** RENDER_INFO said a FRAME_POSE comes for every frame (SteamVR prediction on). */
     private boolean framePosesExpected;
     /** RENDER_INFO waiting to be applied on the GL thread. */
@@ -375,6 +378,8 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             if (info != null) {
                 buildMeshes(info);
                 framePosesExpected = (info.flags & VrProtocol.RENDER_FLAG_FRAME_POSE) != 0;
+                markIsFrameIndex = (info.flags & VrProtocol.RENDER_FLAG_MARK_FRAME_INDEX) != 0;
+                lastMarkId = -1;
                 markMisses = 0;
                 LimeLog.info("VR: renderer uses the driver's layout: " + info);
             }
@@ -410,7 +415,32 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             // The driver draws the mark inverted on odd frames (bridge 0.2.1, mark_alternate)
             markAlternates = true;
         }
-        if (mark != null && mark.status == PoseMark.Status.OK && history != null
+        if (markIsFrameIndex) {
+            // SteamVR prediction on (bridge 0.2.1+): the mark is the driver frame index and
+            // its FRAME_POSE gives the pose and delta. A repeated index is a stale mark; an
+            // index without FRAME_POSE is a frame the driver could not match: no warp.
+            if (mark != null && mark.status == PoseMark.Status.OK && history != null) {
+                stale = mark.poseId == lastMarkId;
+                lastMarkId = mark.poseId;
+                if (!stale && history.findFrame(mark.poseId, frameEntry)
+                        && history.find(frameEntry.poseId, renderedPose)) {
+                    found = true;
+                    latencyUs = nowUs - renderedPose.sensorTimestampUs;
+                    if (config.reproject && history.latest(currentPose)) {
+                        float angle = Reprojection.delta(renderedPose.q, frameEntry.delta,
+                                currentPose.q, config.mount, delta);
+                        if (angle <= Reprojection.MAX_ANGLE_RAD) {
+                            warped = true;
+                            warpDeg = (float) Math.toDegrees(angle);
+                        } else {
+                            Reprojection.identity(delta);
+                        }
+                    }
+                } else if (!stale) {
+                    framePoseMissing = true;
+                }
+            }
+        } else if (mark != null && mark.status == PoseMark.Status.OK && history != null
                 && history.find(mark.poseId, renderedPose)) {
             // With SteamVR prediction consecutive frames often share a pose ID, each with its
             // own FRAME_POSE delta; the mark's polarity tells the frames apart when the

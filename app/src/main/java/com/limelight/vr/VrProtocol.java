@@ -71,6 +71,8 @@ public final class VrProtocol {
 
     /** RENDER_INFO flags bit 0: a FRAME_POSE follows for every frame. */
     public static final int RENDER_FLAG_FRAME_POSE = 1;
+    /** RENDER_INFO flags bit 1: the pose mark carries the driver frame index, not the pose ID. */
+    public static final int RENDER_FLAG_MARK_FRAME_INDEX = 2;
 
     /**
      * RENDER_INFO body (v2): the eye images in the stream and the field of view the driver
