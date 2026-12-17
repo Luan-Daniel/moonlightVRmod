@@ -69,8 +69,19 @@ public class PoseMarkTest {
         PoseMark.decode(flat, r);
         assertEquals(PoseMark.Status.NO_MARK, r.status);
 
-        PoseMark.decode(means(BRIDGE_VECTORS[0][1], 255, 0), r);
-        assertEquals(PoseMark.Status.NO_MARK, r.status);
+    }
+
+    @Test
+    public void decodesInvertedMarks() {
+        PoseMark.Result r = new PoseMark.Result();
+        for (String[] v : BRIDGE_VECTORS) {
+            PoseMark.decode(means(v[1], 235, 20), r);
+            assertEquals(PoseMark.Status.OK, r.status);
+            assertEquals(Long.parseLong(v[0], 16), r.poseId);
+            assertEquals(true, r.inverted);
+        }
+        PoseMark.decode(means(BRIDGE_VECTORS[0][1], 0, 255), r);
+        assertEquals(false, r.inverted);
     }
 
     @Test

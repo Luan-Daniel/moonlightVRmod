@@ -25,12 +25,23 @@ public final class FrameLayout {
      */
     public final float markHideU;
     public final float markHideV;
+    /**
+     * With a mark strip above the eyes: top rows of both eye images to replace with the row
+     * under them, as a fraction of the eye height. Bilinear filtering, 4:2:0 chroma and the
+     * decoder's deblocking blend the first rows with the strip (black with white mark cells),
+     * which shows as a thin line at the top of the view.
+     */
+    public final float stripGuardV;
     /** Pose mark cell in frame pixels, 0 = no mark to read. */
     public final int markCellPx;
 
-    private FrameLayout(float markHideU, float markHideV, int markCellPx) {
+    /** Rows hidden under a mark strip, stream pixels: one chroma pair plus deblocking reach. */
+    static final int STRIP_GUARD_PX = 4;
+
+    private FrameLayout(float markHideU, float markHideV, float stripGuardV, int markCellPx) {
         this.markHideU = markHideU;
         this.markHideV = markHideV;
+        this.stripGuardV = stripGuardV;
         this.markCellPx = markCellPx;
     }
 
@@ -69,7 +80,9 @@ public final class FrameLayout {
             hideV = Math.min(1f, Math.max(0f, PoseMark.ROWS * cell + margin - top) / eyeH);
         }
 
-        FrameLayout l = new FrameLayout(hideU, hideV, cell);
+        float guardV = top > 0 ? Math.min(1f, STRIP_GUARD_PX / eyeH) : 0f;
+
+        FrameLayout l = new FrameLayout(hideU, hideV, guardV, cell);
         float v0 = 1f - (top + eyeH) / h;
         float dv = eyeH / h;
         float du = eyeW / w;

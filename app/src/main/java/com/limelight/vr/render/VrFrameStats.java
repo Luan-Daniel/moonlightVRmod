@@ -16,6 +16,8 @@ public final class VrFrameStats {
     private int badCrc;
     private int unknownIds;
     private int repeats;
+    private int stale;
+    private int framePoseMissing;
     private int warped;
     private long latencySumUs;
     private long latencyMaxUs;
@@ -29,7 +31,13 @@ public final class VrFrameStats {
 
     /** One drawn frame. */
     void onFrame(long nowUs, PoseMark.Result mark, boolean poseFound, long latencyUs,
-                 boolean didWarp, float warpDeg) {
+                 boolean didWarp, float warpDeg, boolean staleMark, boolean noFramePose) {
+        if (staleMark) {
+            stale++;
+        }
+        if (noFramePose) {
+            framePoseMissing++;
+        }
         if (windowStartUs == 0) {
             windowStartUs = nowUs;
         }
@@ -41,7 +49,7 @@ public final class VrFrameStats {
                     repeats++;
                 }
                 lastPoseId = mark.poseId;
-                if (!poseFound) {
+                if (!poseFound && !staleMark) {
                     unknownIds++;
                 }
             } else if (mark.status == PoseMark.Status.BAD_CRC) {
@@ -76,13 +84,15 @@ public final class VrFrameStats {
         if (warped > 0) {
             sb.append(String.format(Locale.ROOT, ", timewarp %.2f\u00b0", warpSumDeg / warped));
         }
-        if (repeats > 0 || badCrc > 0 || unknownIds > 0) {
-            sb.append(String.format(Locale.ROOT, " [repeat %d, crc %d, unknown %d]",
-                    repeats, badCrc, unknownIds));
+        if (repeats > 0 || stale > 0 || badCrc > 0 || unknownIds > 0 || framePoseMissing > 0) {
+            sb.append(String.format(Locale.ROOT,
+                    " [repeat %d, stale %d, crc %d, unknown %d, no FRAME_POSE %d]",
+                    repeats, stale, badCrc, unknownIds, framePoseMissing));
         }
         summary = sb.toString();
 
         frames = marksRead = badCrc = unknownIds = repeats = warped = latencyCount = 0;
+        stale = framePoseMissing = 0;
         latencySumUs = latencyMaxUs = 0;
         warpSumDeg = 0f;
     }

@@ -7,7 +7,8 @@ package com.limelight.vr.render;
  *
  * <ul>
  *   <li>cells 0-7: calibration {@code 1 0 1 0 0 1 0 1}, sets the threshold and rejects
- *       inverted or missing marks;</li>
+ *       missing marks. A fully inverted mark is accepted (and reported as such): a driver
+ *       may alternate the mark with its inverse so the encoder cannot skip it;</li>
  *   <li>cells 8-39: pose ID, 32 bits, most significant first;</li>
  *   <li>cells 40-47: CRC-8 (polynomial 0x07, init 0) of the pose ID as 4 big-endian bytes.</li>
  * </ul>
@@ -39,6 +40,8 @@ public final class PoseMark {
         public int contrast;
         /** Smallest distance of any cell from the threshold: how close the read was to failing. */
         public int minMargin;
+        /** The whole mark was drawn inverted (black on white). */
+        public boolean inverted;
 
         final int[] bits = new int[CELLS];
     }
@@ -53,6 +56,7 @@ public final class PoseMark {
         out.poseId = 0;
         out.contrast = 0;
         out.minMargin = 0;
+        out.inverted = false;
 
         int whiteSum = 0, blackSum = 0, whites = 0, blacks = 0;
         for (int i = 0; i < CALIB_BITS; i++) {
@@ -66,7 +70,8 @@ public final class PoseMark {
         }
         int white = whiteSum / whites;
         int black = blackSum / blacks;
-        out.contrast = white - black;
+        boolean inverted = white < black;
+        out.contrast = Math.abs(white - black);
         if (out.contrast < MIN_CONTRAST) {
             return;
         }
@@ -75,7 +80,7 @@ public final class PoseMark {
         int minMargin = 255;
         int[] bits = out.bits;
         for (int i = 0; i < CELLS; i++) {
-            bits[i] = means[i] > threshold ? 1 : 0;
+            bits[i] = (means[i] > threshold) != inverted ? 1 : 0;
             minMargin = Math.min(minMargin, Math.abs(means[i] - threshold));
         }
         out.minMargin = minMargin;
@@ -98,6 +103,7 @@ public final class PoseMark {
             return;
         }
         out.poseId = id;
+        out.inverted = inverted;
         out.status = Status.OK;
     }
 

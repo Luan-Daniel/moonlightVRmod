@@ -3,6 +3,34 @@
 Uma entrada por build entregue para teste, a mais nova primeiro. Cada entrada traz o que mudou
 e o que testar no celular.
 
+## 2026-12-17 (tarde): jitter da reprojeção e linha da faixa do mark
+
+Correções a partir do teste do Gil (predição do SteamVR, FOV assimétrico com overscan 1.1 e
+mark em 100% estão ok; reprojeção tremia em giros lentos; `mark_strip` deixava uma linha).
+
+### Mudanças
+
+- **Marks atrasados não entram mais na reprojeção.** Em giros lentos o encoder pode manter os
+  blocos do mark como estavam enquanto a imagem em volta muda: o app lia o ID antigo, girava
+  a imagem um quadro a mais e voltava no quadro seguinte (o "exagera e volta"). Agora um mark
+  que não é mais novo que o anterior é tratado como atrasado e aquele quadro não é reprojetado.
+- **Sem FRAME_POSE, sem reprojeção.** Com a predição do SteamVR ligada, se o FRAME_POSE de um
+  quadro não chegou o app não reprojeta esse quadro (antes reprojetava contando com a pose sem
+  a predição, o que também exagera).
+- **Leitor do mark aceita o mark invertido** (preto no branco), para a ponte poder alternar o
+  mark com o inverso a cada quadro e o encoder nunca conseguir pular os blocos.
+- **`mark_strip`: as 4 primeiras linhas de cada olho repetem a linha de baixo**, escondendo a
+  mistura com a faixa (filtro bilinear, croma 4:2:0, deblocking do decoder).
+- Linha `VR:` do overlay ganhou `stale` (marks atrasados) e `no FRAME_POSE`.
+
+### O que testar
+
+1. Reprojeção ligada, giro lento e uniforme: o tremor sumiu ou diminuiu? Anotar os números
+   `repeat` e `stale` da linha `VR:` durante o giro lento.
+2. Se ainda tremer: repetir com `steamvr_prediction = false` no driver. Se sumir assim, o
+   problema está no caminho do FRAME_POSE; se continuar, está no próprio warp ou nos sensores.
+3. `mark_strip = true`: a linha fina no topo da imagem sumiu?
+
 ## 2026-12-17: duas builds, leitura do pose mark, reprojeção experimental
 
 ### Mudanças

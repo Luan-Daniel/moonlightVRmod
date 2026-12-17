@@ -186,6 +186,10 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     private final PoseMark.Result markResult = new PoseMark.Result();
     private int markMisses;
     private int markCellPx = PoseMark.DEFAULT_CELL_PX;
+    /** Last fresh mark ID (low 32 bits), -1 before the first. */
+    private long lastMarkId = -1;
+    /** RENDER_INFO said a FRAME_POSE comes for every frame (SteamVR prediction on). */
+    private boolean framePosesExpected;
     /** RENDER_INFO waiting to be applied on the GL thread. */
     private VrProtocol.RenderInfo pendingRenderInfo;
     private boolean markReaderOk;
@@ -367,6 +371,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             }
             if (info != null) {
                 buildMeshes(info);
+                framePosesExpected = (info.flags & VrProtocol.RENDER_FLAG_FRAME_POSE) != 0;
                 markMisses = 0;
                 LimeLog.info("VR: renderer uses the driver's layout: " + info);
             }
@@ -392,15 +397,30 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         PoseMark.Result mark = readPoseMark() ? markResult : null;
 
         boolean found = false;
+        boolean stale = false;
+        boolean framePoseMissing = false;
         long latencyUs = 0;
         boolean warped = false;
         float warpDeg = 0f;
         PoseHistory history = poseHistory;
-        if (mark != null && mark.status == PoseMark.Status.OK && history != null
+        if (mark != null && mark.status == PoseMark.Status.OK) {
+            // Pose IDs only grow. A new frame whose mark is not newer than the last one is a
+            // stale mark: in slow motion the encoder can leave the mark's macroblocks as they
+            // were while the picture around them changed. Warping with that older pose
+            // overshoots by one frame of motion and snaps back on the next fresh mark.
+            stale = lastMarkId >= 0 && !isNewer(mark.poseId, lastMarkId);
+            if (!stale) {
+                lastMarkId = mark.poseId;
+            }
+        }
+        if (mark != null && mark.status == PoseMark.Status.OK && !stale && history != null
                 && history.find(mark.poseId, renderedPose)) {
             found = true;
             latencyUs = nowUs - renderedPose.sensorTimestampUs;
-            if (config.reproject && history.latest(currentPose)) {
+            framePoseMissing = framePosesExpected && !renderedPose.hasFrameDelta;
+            // Without its FRAME_POSE the rendered rotation is unknown (SteamVR predicted it):
+            // better not to warp than to warp by the prediction
+            if (config.reproject && !framePoseMissing && history.latest(currentPose)) {
                 float angle = Reprojection.delta(renderedPose.q,
                         renderedPose.hasFrameDelta ? renderedPose.frameDelta : null,
                         currentPose.q, config.mount, delta);
@@ -412,7 +432,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                 }
             }
         }
-        frameStats.onFrame(nowUs, mark, found, latencyUs, warped, warpDeg);
+        frameStats.onFrame(nowUs, mark, found, latencyUs, warped, warpDeg, stale, framePoseMissing);
 
         if (nowUs - lastStatsLogUs >= 10_000_000L) {
             lastStatsLogUs = nowUs;
@@ -421,6 +441,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                 LimeLog.info(summary);
             }
         }
+    }
+
+    /** Is a newer than b, comparing the 32-bit IDs of the mark with wraparound? */
+    static boolean isNewer(long a, long b) {
+        return (int) (a - b) > 0;
     }
 
     /**
@@ -632,7 +657,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             e.indices.put(m.indices).position(0);
             e.indexCount = m.indices.length;
             e.eyeRect = layout.eyeRect[i];
-            if (i == 0) {
+            if (layout.stripGuardV > 0) {
+                // Mark strip: hide the blended top rows across the whole width of both eyes
+                e.markU = 1f;
+                e.markV = layout.stripGuardV;
+            } else if (i == 0) {
                 e.markU = layout.markHideU;
                 e.markV = layout.markHideV;
             }

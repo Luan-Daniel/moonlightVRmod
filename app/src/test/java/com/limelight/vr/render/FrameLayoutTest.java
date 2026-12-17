@@ -48,6 +48,13 @@ public class FrameLayoutTest {
         assertEquals(1016f / 1080f, l.eyeRect[0][3], 1e-6);   // and stop below the strip
         assertEquals(0f, l.markHideU, 0);
         assertEquals(0f, l.markHideV, 0);
+        // but the rows blended with the strip are
+        assertEquals(4f / 1016f, l.stripGuardV, 1e-6);
+    }
+
+    @Test
+    public void noStripNoGuard() {
+        assertEquals(0f, FrameLayout.compute(1280, 720, TAN, null, true).stripGuardV, 0);
     }
 
     @Test
