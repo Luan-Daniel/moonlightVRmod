@@ -51,6 +51,8 @@ public final class VrRendering {
         c.videoWidth = videoWidth;
         c.videoHeight = videoHeight;
         c.reproject = settings.reprojection;
+        c.predict = settings.prediction;
+        c.refreshHz = display.getRefreshRate();
         c.mount = Reprojection.Mount.fromDisplayRotation(display.getRotation());
         if (settings.screenWidthMm > 0) {
             c.screenWidthMeters = settings.screenWidthMm / 1000f;

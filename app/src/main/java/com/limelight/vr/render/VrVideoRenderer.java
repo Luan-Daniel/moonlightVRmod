@@ -59,6 +59,10 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         public boolean readPoseMark = true;
         /** Rotation-only reprojection with the pose from the mark. Needs readPoseMark. */
         public boolean reproject;
+        /** Predict the head rotation with the gyroscope (timewarp target). */
+        public boolean predict;
+        /** Phone display refresh rate, Hz. */
+        public float refreshHz = 60f;
         /** How the phone sits in the viewer, for the reprojection's head axes. */
         public Reprojection.Mount mount = Reprojection.Mount.LANDSCAPE_LEFT;
     }
@@ -203,6 +207,12 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     private volatile PoseHistory poseHistory;
     private final PoseHistory.Entry renderedPose = new PoseHistory.Entry();
     private final PoseHistory.Entry currentPose = new PoseHistory.Entry();
+    /** The head rotation when this frame lights up, for the timewarp. */
+    private final float[] headNow = new float[4];
+    private long latencyEmaUs;
+
+    /** Most a timewarp sample is predicted forward: more means the sensor stalled. */
+    private static final long MAX_WARP_PREDICTION_US = 50_000L;
     private final float[] delta = new float[9];
     private final VrFrameStats frameStats = new VrFrameStats();
     private long lastStatsLogUs;
@@ -398,6 +408,30 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         }
     }
 
+    /** From drawing to the frame on screen: the swap waits for the next vsync. */
+    private long photonDelayUs() {
+        return config.refreshHz > 1f ? (long) (1e6f / config.refreshHz) : 16_667L;
+    }
+
+    /**
+     * Fills {@link #headNow} with the newest sensor rotation, predicted with the gyroscope
+     * to when this frame will be on screen (when prediction is on).
+     *
+     * @return false if no pose was sent yet
+     */
+    private boolean headNow(PoseHistory history, long nowUs) {
+        if (!history.latest(currentPose)) {
+            return false;
+        }
+        System.arraycopy(currentPose.raw, 0, headNow, 0, 4);
+        if (config.predict) {
+            long ahead = nowUs - currentPose.sensorTimestampUs + photonDelayUs();
+            ahead = Math.max(0, Math.min(ahead, MAX_WARP_PREDICTION_US));
+            history.prediction().predict(currentPose.raw, ahead / 1e6f, nowUs, headNow);
+        }
+        return true;
+    }
+
     /** Reads the pose mark, finds the frame's pose and sets {@link #delta} for this frame. */
     private void prepareFrame() {
         Reprojection.identity(delta);
@@ -426,9 +460,9 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                         && history.find(frameEntry.poseId, renderedPose)) {
                     found = true;
                     latencyUs = nowUs - renderedPose.sensorTimestampUs;
-                    if (config.reproject && history.latest(currentPose)) {
+                    if (config.reproject && headNow(history, nowUs)) {
                         float angle = Reprojection.delta(renderedPose.q, frameEntry.delta,
-                                currentPose.q, config.mount, delta);
+                                headNow, config.mount, delta);
                         if (angle <= Reprojection.MAX_ANGLE_RAD) {
                             warped = true;
                             warpDeg = (float) Math.toDegrees(angle);
@@ -466,9 +500,9 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                 float[] frameDelta = hasDelta ? renderedPose.frameDelta[parity] : null;
                 // Without its FRAME_POSE the rendered rotation is unknown (SteamVR predicted
                 // it): better not to warp than to warp by the prediction
-                if (config.reproject && !framePoseMissing && history.latest(currentPose)) {
+                if (config.reproject && !framePoseMissing && headNow(history, nowUs)) {
                     float angle = Reprojection.delta(renderedPose.q, frameDelta,
-                            currentPose.q, config.mount, delta);
+                            headNow, config.mount, delta);
                     if (angle <= Reprojection.MAX_ANGLE_RAD) {
                         warped = true;
                         warpDeg = (float) Math.toDegrees(angle);
@@ -477,6 +511,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                     }
                 }
             }
+        }
+        if (found && history != null) {
+            // Smoothed sample-to-photon latency: the sender predicts the pose by it
+            latencyEmaUs = latencyEmaUs == 0 ? latencyUs : latencyEmaUs + (latencyUs - latencyEmaUs) / 16;
+            history.setTargetLatencyUs(latencyEmaUs + photonDelayUs());
         }
         frameStats.onFrame(nowUs, mark, found, latencyUs, warped, warpDeg, stale, framePoseMissing);
 

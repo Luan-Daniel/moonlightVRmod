@@ -3,6 +3,33 @@
 Uma entrada por build entregue para teste, a mais nova primeiro. Cada entrada traz o que mudou
 e o que testar no celular.
 
+## 2026-12-17 (noite, 2): predição no celular, reprojeção ligada por padrão
+
+Decisão do Gil: predição e timewarp ficam no app, os dois ligados por padrão;
+`steamvr_prediction` fica `false` na ponte.
+
+### Mudanças
+
+- **Predição da cabeça pelo giroscópio** (Modo VR > Predição da cabeça, ligada por padrão).
+  O giroscópio dá a velocidade de giro direto, com um filtro passa-baixa de 40 Hz, sem derivar
+  orientações (o que fazia a predição do SteamVR tremer).
+  - A pose enviada à ponte é prevista pela latência medida (amostra → tela, linha
+    `pose to screen` do overlay, mais um quadro da tela), até o limite **Predição máxima**
+    (80 ms por padrão). Antes da primeira medida usa 40 ms.
+  - O timewarp mira o momento em que o quadro aparece: a amostra mais nova é prevista até lá.
+  - Destinos extras (SlimeVR) continuam recebendo a rotação sem predição.
+- **Reprojeção (timewarp) ligada por padrão** e sem o "experimental" no nome.
+
+### O que testar
+
+1. Ponte com `steamvr_prediction = false` (padrão do PR 5). Reprojeção e predição ligadas.
+   Giros lentos e rápidos: deve continuar suave, e o `timewarp` médio deve ficar menor do que
+   com a predição desligada (o PC já renderiza perto da pose certa).
+2. Giro rápido: com predição, menos borda preta nas laterais.
+3. Parar a cabeça de repente: a imagem pode passar um pouco do ponto e voltar. Se incomodar,
+   baixar **Predição máxima** (por exemplo 40) e comparar.
+4. Desligar só a predição e comparar o tremor em giro lento com a predição ligada.
+
 ## 2026-12-17 (noite): contador `stale` corrigido, FRAME_POSE por quadro
 
 O teste do Gil mostrou `stale` em quase todos os quadros. A regra anterior guardava o maior ID

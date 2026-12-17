@@ -70,7 +70,9 @@ direto (veja abaixo).
 | --- | --- | --- |
 | Visor VR | Cardboard 2015 | Também Cardboard v1, personalizado e importado do QR code |
 | Enviar dados da tela à ponte | Ligado | Protocolo v1: o PC renderiza com a resolução, a taxa e o FOV das lentes do celular |
-| Reprojeção (experimental) | Desligado | Timewarp só de rotação com a pose lida do pose mark (veja abaixo) |
+| Reprojeção (timewarp) | Ligado | Timewarp só de rotação com a pose lida do pose mark (veja abaixo) |
+| Predição da cabeça | Ligado | Prevê a rotação pelo giroscópio: pose enviada ao PC e alvo do timewarp |
+| Predição máxima | 80 ms | Limite do horizonte; o horizonte segue a latência medida |
 | Campo de visão da imagem | 90° | Só com a opção acima desligada (por exemplo com o VRto3D); precisa bater com o driver |
 | Largura da tela | 0 (automático) | Corrige aparelhos que informam DPI errado |
 | Personalizado | valores do Cardboard 2015 | Distância entre lentes, tela-lente, base-lente, k1, k2, FOV |
@@ -112,8 +114,10 @@ precisa ter a resolução do stream (o driver já avisa no log quando não tem).
 shader procura no quadro onde essa direção estava quando o PC renderizou:
 `delta = M⁻¹ · q_renderizado⁻¹ · q_atual · M`, em que q são as rotações cruas do celular e M é
 como o celular está no visor (paisagem esquerda ou direita, pela rotação da tela, igual ao
-`mount` da ponte). O recentro e a troca de eixos da ponte se cancelam na diferença. Não há
-predição própria: a pose atual é a última amostra enviada, e a predição fica com o SteamVR.
+`mount` da ponte). O recentro e a troca de eixos da ponte se cancelam na diferença. A predição
+fica no celular (`HeadPrediction`, giroscópio com passa-baixa de 40 Hz): a pose enviada ao PC é
+prevista pela latência medida, e a pose "atual" do timewarp é a amostra mais nova prevista até
+o quadro aparecer. A predição do SteamVR fica desligada na ponte (`steamvr_prediction = false`).
 Acima de 30° de diferença a reprojeção é pulada naquele quadro.
 
 ### Protocolo v2: RENDER_INFO e FRAME_POSE
