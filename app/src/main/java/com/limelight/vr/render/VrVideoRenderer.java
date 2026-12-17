@@ -42,7 +42,20 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
          * left (outer), right (inner), bottom, top. The right eye mirrors it.
          */
         public float[] imageTanLeftEye;
+        /**
+         * Hide the driver's pose mark (top left of the left eye, see the bridge's
+         * docs/pose-mark.md) instead of showing it to the user.
+         */
+        public boolean hidePoseMark = true;
     }
+
+    /**
+     * Pose mark size on the PC, in pixels of the eye image: 12 x 4 cells of 16 px. The PC
+     * display is assumed to be at least the stream resolution, so the mark is never bigger
+     * than this in the decoded video. Half a cell of margin covers encoder blur at its edge.
+     */
+    static final int POSE_MARK_WIDTH_PX = 12 * 16 + 8;
+    static final int POSE_MARK_HEIGHT_PX = 4 * 16 + 8;
 
     private static final String VERTEX_SHADER =
             "attribute vec2 aPosition;\n" +
@@ -61,12 +74,18 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             "uniform samplerExternalOES uTexture;\n" +
             "uniform mat4 uTexMatrix;\n" +
             "uniform float uEyeOffset;\n" +
+            "uniform vec2 uMarkSize;\n" +
             "varying vec2 vTexCoord;\n" +
             "void main() {\n" +
             "  if (vTexCoord.x < 0.0 || vTexCoord.x > 1.0 || vTexCoord.y < 0.0 || vTexCoord.y > 1.0) {\n" +
             "    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n" +
             "  } else {\n" +
-            "    vec2 uv = vec2(vTexCoord.x * 0.5 + uEyeOffset, vTexCoord.y);\n" +
+            "    vec2 eye = vTexCoord;\n" +
+            // Pose mark (top left of the left eye, v = 1 is the top): repeat the row under it
+            "    if (eye.x < uMarkSize.x && eye.y > 1.0 - uMarkSize.y) {\n" +
+            "      eye.y = 1.0 - uMarkSize.y;\n" +
+            "    }\n" +
+            "    vec2 uv = vec2(eye.x * 0.5 + uEyeOffset, eye.y);\n" +
             "    gl_FragColor = texture2D(uTexture, (uTexMatrix * vec4(uv, 0.0, 1.0)).xy);\n" +
             "  }\n" +
             "}\n";
@@ -96,6 +115,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     private int aTexCoord;
     private int uTexMatrix;
     private int uEyeOffset;
+    private int uMarkSize;
     private int textureId;
     private final float[] texMatrix = new float[16];
 
@@ -109,6 +129,9 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         ShortBuffer indices;
         int indexCount;
         float texOffset;
+        /** Pose mark size in eye texture units (0 = nothing to hide). */
+        float markU;
+        float markV;
     }
 
     public VrVideoRenderer(Surface outputSurface, int outputWidth, int outputHeight, Config config) {
@@ -263,6 +286,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             int half = outputWidth / 2;
             GLES20.glScissor(i == 0 ? 0 : half, 0, i == 0 ? half : outputWidth - half, outputHeight);
             GLES20.glUniform1f(uEyeOffset, e.texOffset);
+            GLES20.glUniform2f(uMarkSize, e.markU, e.markV);
 
             GLES20.glEnableVertexAttribArray(aPosition);
             GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, e.positions);
@@ -322,6 +346,7 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         aTexCoord = GLES20.glGetAttribLocation(program, "aTexCoord");
         uTexMatrix = GLES20.glGetUniformLocation(program, "uTexMatrix");
         uEyeOffset = GLES20.glGetUniformLocation(program, "uEyeOffset");
+        uMarkSize = GLES20.glGetUniformLocation(program, "uMarkSize");
         int uTexture = GLES20.glGetUniformLocation(program, "uTexture");
         GLES20.glUseProgram(program);
         GLES20.glUniform1i(uTexture, 0);
@@ -359,6 +384,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
             e.indices.put(m.indices).position(0);
             e.indexCount = m.indices.length;
             e.texOffset = i == 0 ? 0f : 0.5f;
+            if (i == 0 && config.hidePoseMark) {
+                float[] mark = poseMarkSize(config.videoWidth, config.videoHeight);
+                e.markU = mark[0];
+                e.markV = mark[1];
+            }
             eyes[i] = e;
         }
     }
@@ -390,6 +420,17 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         eglDisplay = EGL14.EGL_NO_DISPLAY;
         eglContext = EGL14.EGL_NO_CONTEXT;
         eglSurface = EGL14.EGL_NO_SURFACE;
+    }
+
+    /** Pose mark size as a fraction of the left eye image (u, v), clamped to the image. */
+    static float[] poseMarkSize(int videoWidth, int videoHeight) {
+        if (videoWidth <= 1 || videoHeight <= 0) {
+            return new float[]{0f, 0f};
+        }
+        float eyeWidth = videoWidth / 2f;
+        return new float[]{
+                Math.min(1f, POSE_MARK_WIDTH_PX / eyeWidth),
+                Math.min(1f, POSE_MARK_HEIGHT_PX / (float) videoHeight)};
     }
 
     private static FloatBuffer floatBuffer(float[] data) {

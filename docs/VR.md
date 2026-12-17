@@ -61,6 +61,12 @@ A resolução do stream é a do quadro lado a lado (os dois olhos). Partes do ca
 lente que a imagem do PC não cobre ficam pretas. Com a opção desligada, o vídeo aparece como
 no Moonlight normal e só a pose é enviada, o que serve para testar com o VRto3D no monitor.
 
+O driver do SteamVR carimba o **pose mark** (12 × 4 quadrados pretos e brancos, 192 × 64 px)
+no canto superior esquerdo do olho esquerdo de cada quadro, para a reprojeção saber com qual
+pose o quadro foi renderizado. O renderizador esconde essa área (repete a linha de pixels logo
+abaixo dela), então o usuário não vê o padrão piscando. O cálculo supõe que a tela virtual do
+PC tem pelo menos a resolução do stream; se ela for menor, sobra parte do padrão visível.
+
 ## Protocolo (v0)
 
 É o protocolo UDP de trackers do SlimeVR, mais duas extensões. A especificação de referência
@@ -79,7 +85,9 @@ fica no sunshineVRbridge (`pose_protocol.h` e `docs/protocol.md`); o resumo do l
 - Relógio: `CLOCK_BOOTTIME` (`SystemClock.elapsedRealtimeNanos`), o mesmo do `SensorEvent`.
 - Heartbeat (0) a cada segundo sem tráfego; se a ponte ficar 3 s em silêncio, o cliente refaz
   o handshake.
-- Recentrar: user action (21), `3` = yaw, `2` = completo.
+- Recentrar: user action (21), `3` = yaw, `2` = completo. As teclas de volume chegam na
+  thread da interface; o envio vai para a thread dos sensores, porque Android derruba o app
+  (`NetworkOnMainThreadException`) se um datagrama sai da thread principal.
 - v1: `DISPLAY_INFO` (`0x564D0003`) só para a ponte, dentro dos bundles de pose, no primeiro
   bundle depois de conectar e a cada segundo: largura e altura do stream, taxa da tela, IPD
   e as tangentes do campo de visão do olho esquerdo (externa, interna, cima, baixo). O driver
