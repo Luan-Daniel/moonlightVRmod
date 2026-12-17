@@ -2,7 +2,7 @@ package com.limelight.vr.render;
 
 /**
  * Optical parameters of a phone VR viewer, in the same terms as the Cardboard SDK's
- * {@code DeviceParams} (proto/cardboard_device.proto), so a QR code profile can fill it later.
+ * {@code DeviceParams} (proto/cardboard_device.proto), so a viewer QR code profile fills it directly.
  */
 public final class ViewerProfile {
     public enum VerticalAlignment { BOTTOM, CENTER, TOP }
@@ -40,12 +40,12 @@ public final class ViewerProfile {
     }
 
     /**
-     * Google Cardboard 2015 and the many viewers that copy it. Approximate: the exact values
-     * of a given viewer come from its QR code.
+     * Google Cardboard I/O 2015, from its own QR code (the example link in the Cardboard SDK's
+     * cardboard.h). Many viewers copy it; the exact values of a given viewer come from its QR.
      */
     public static ViewerProfile cardboard2015() {
-        return new ViewerProfile(0.064f, 0.039f, 0.035f, VerticalAlignment.BOTTOM,
-                new float[]{60, 60, 60, 60}, new float[]{0.34f, 0.55f});
+        return new ViewerProfile(0.0639f, 0.0364f, 0.035f, VerticalAlignment.BOTTOM,
+                new float[]{50, 50, 50, 50}, new float[]{0.2416f, 0.3013f});
     }
 
     /** r_perceived = r_screen * (1 + k1 r^2 + k2 r^4 + ...), in tan-angle units. */

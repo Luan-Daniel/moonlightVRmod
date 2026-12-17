@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
 
 import com.limelight.vr.render.ViewerProfile;
+import com.limelight.vr.viewer.CardboardDeviceParams;
+import com.limelight.vr.viewer.CardboardUri;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,6 +39,14 @@ public final class VrSettings {
     public static final String KEY_CUSTOM_K1 = "vr_custom_k1";
     public static final String KEY_CUSTOM_K2 = "vr_custom_k2";
     public static final String KEY_CUSTOM_FOV = "vr_custom_fov";
+    /** Imported Cardboard profile: unpadded base64url of the DeviceParams bytes. */
+    public static final String KEY_QR_PARAMS = "vr_qr_params";
+    /** Vendor and model of the imported profile, for display. */
+    public static final String KEY_QR_NAME = "vr_qr_name";
+    /** Preference that opens the QR import screen (no stored value). */
+    public static final String KEY_VIEWER_IMPORT = "vr_viewer_import";
+    public static final String VIEWER_QR = "qr";
+    public static final String VIEWER_CARDBOARD_V1 = "cardboard_v1";
     private static final String KEY_DEVICE_ID = "vr_device_id";
 
     public enum FusionMode {
@@ -110,6 +120,10 @@ public final class VrSettings {
         switch (p.getString(KEY_VIEWER, "cardboard_2015")) {
             case "cardboard_v1":
                 return ViewerProfile.cardboardV1();
+            case VIEWER_QR: {
+                ViewerProfile imported = importedViewer(p);
+                return imported != null ? imported : ViewerProfile.cardboard2015();
+            }
             case "custom": {
                 ViewerProfile d = ViewerProfile.cardboard2015();
                 float fov = clamp(parseFloat(p.getString(KEY_CUSTOM_FOV, null), d.fovHalfDegrees[0]), 10f, 85f);
@@ -127,6 +141,44 @@ public final class VrSettings {
             default:
                 return ViewerProfile.cardboard2015();
         }
+    }
+
+    /** The profile imported from a viewer QR code, or null if none (or it no longer parses). */
+    static ViewerProfile importedViewer(SharedPreferences p) {
+        String encoded = p.getString(KEY_QR_PARAMS, null);
+        if (encoded == null || encoded.isEmpty()) {
+            return null;
+        }
+        try {
+            return CardboardDeviceParams.parse(CardboardUri.decodeBase64Url(encoded)).profile;
+        } catch (CardboardDeviceParams.FormatException | CardboardUri.InvalidException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Stores an imported viewer and selects it. {@code params} null means the original
+     * Cardboard, which maps to the v1 preset.
+     */
+    public static void saveImportedViewer(Context context, byte[] params, String name) {
+        SharedPreferences.Editor e = PreferenceManager.getDefaultSharedPreferences(context).edit();
+        if (params == null) {
+            e.putString(KEY_VIEWER, VIEWER_CARDBOARD_V1);
+        } else {
+            e.putString(KEY_QR_PARAMS, CardboardUri.encodeBase64Url(params));
+            e.putString(KEY_QR_NAME, name);
+            e.putString(KEY_VIEWER, VIEWER_QR);
+        }
+        e.apply();
+    }
+
+    /** Name of the imported viewer, or null when nothing was imported. */
+    public static String importedViewerName(Context context) {
+        SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
+        if (p.getString(KEY_QR_PARAMS, null) == null) {
+            return null;
+        }
+        return p.getString(KEY_QR_NAME, "");
     }
 
     static float parseFloat(String s, float def) {

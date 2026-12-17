@@ -33,6 +33,8 @@ import com.limelight.R;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.vr.VrSettings;
+import com.limelight.vr.viewer.ViewerImportActivity;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -271,11 +273,44 @@ public class StreamSettings extends Activity {
         }
 
         @Override
+        public void onResume() {
+            super.onResume();
+            refreshVrViewerPreferences();
+        }
+
+        /** The QR import screen changes the viewer behind this fragment's back. */
+        private void refreshVrViewerPreferences() {
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            ListPreference viewer = (ListPreference) findPreference(VrSettings.KEY_VIEWER);
+            if (viewer != null) {
+                viewer.setValue(prefs.getString(VrSettings.KEY_VIEWER, "cardboard_2015"));
+            }
+            Preference importPref = findPreference(VrSettings.KEY_VIEWER_IMPORT);
+            if (importPref != null) {
+                String name = VrSettings.importedViewerName(getActivity());
+                if (name == null) {
+                    importPref.setSummary(R.string.summary_vr_viewer_import);
+                } else {
+                    importPref.setSummary(getString(R.string.summary_vr_viewer_import_current,
+                            name.isEmpty() ? getString(R.string.vr_viewer_import_unnamed) : name));
+                }
+            }
+        }
+
+        @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
 
             addPreferencesFromResource(R.xml.preferences);
             PreferenceScreen screen = getPreferenceScreen();
+
+            findPreference(VrSettings.KEY_VIEWER_IMPORT).setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference preference) {
+                    startActivity(new Intent(getActivity(), ViewerImportActivity.class));
+                    return true;
+                }
+            });
 
             // hide on-screen controls category on non touch screen devices
             if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {

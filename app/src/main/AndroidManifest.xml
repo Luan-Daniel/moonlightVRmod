@@ -170,6 +170,36 @@
                 android:value="true" />
         </activity>
 
+        <!-- VR mode: import a viewer lens profile from its Cardboard QR code. The links are
+             the ones the Cardboard SDK accepts; the camera app offers this app to open them. -->
+        <activity
+            android:name=".vr.viewer.ViewerImportActivity"
+            android:exported="true"
+            android:label="@string/title_vr_viewer_import"
+            android:resizeableActivity="true"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="google.com" />
+                <data android:host="www.google.com" />
+                <data android:path="/cardboard/cfg" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="g.co" />
+                <data android:path="/cardboard" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".discovery.DiscoveryService"
             android:label="mDNS PC Auto-Discovery Service" />
