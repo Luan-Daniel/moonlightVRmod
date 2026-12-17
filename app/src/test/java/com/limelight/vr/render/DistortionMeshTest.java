@@ -113,4 +113,18 @@ public class DistortionMeshTest {
         assertEquals(l[2], r[2], 0);
         assertEquals(l[3], r[3], 0);
     }
+
+    @Test
+    public void tanCoordsGiveTheTexCoordsWithoutReprojection() {
+        // The vertex shader maps tan coordinates with uImageTan; with no head motion that
+        // must land exactly where the precomputed texture coordinates are
+        float[] imageTan = {1.1f, 0.9f, 1.0f, 1.2f};
+        DistortionMesh m = new DistortionMesh(DistortionMesh.Eye.LEFT, ViewerProfile.cardboardV1(), W, H, imageTan);
+        for (int i = 0; i < m.tanCoords.length; i += 2) {
+            float u = (m.tanCoords[i] + imageTan[0]) / (imageTan[0] + imageTan[1]);
+            float v = (m.tanCoords[i + 1] + imageTan[2]) / (imageTan[2] + imageTan[3]);
+            assertEquals(m.texCoords[i], u, 1e-5);
+            assertEquals(m.texCoords[i + 1], v, 1e-5);
+        }
+    }
 }

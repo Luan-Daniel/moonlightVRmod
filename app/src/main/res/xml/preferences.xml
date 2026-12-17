@@ -156,6 +156,24 @@
             android:title="@string/title_vr_send_display_info"
             android:summary="@string/summary_vr_send_display_info"
             android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="vr_reprojection"
+            android:title="@string/title_vr_reprojection"
+            android:summary="@string/summary_vr_reprojection"
+            android:dependency="vr_render"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="vr_prediction"
+            android:title="@string/title_vr_prediction"
+            android:summary="@string/summary_vr_prediction"
+            android:defaultValue="true" />
+        <EditTextPreference
+            android:key="vr_prediction_max_ms"
+            android:title="@string/title_vr_prediction_max_ms"
+            android:summary="@string/summary_vr_prediction_max_ms"
+            android:dependency="vr_prediction"
+            android:inputType="number"
+            android:defaultValue="80" />
         <EditTextPreference
             android:key="vr_image_fov"
             android:title="@string/title_vr_image_fov"

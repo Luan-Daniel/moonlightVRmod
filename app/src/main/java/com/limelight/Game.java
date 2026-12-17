@@ -119,7 +119,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private VrSession vrSession;
     // VR mode with lens rendering: the decoder draws into the renderer, not the StreamView
     private boolean vrRenderMode;
-    private VrVideoRenderer vrRenderer;
+    private volatile VrVideoRenderer vrRenderer;
     private VrProtocol.DisplayInfo vrDisplayInfo;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
@@ -2298,11 +2298,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (!vrSession.start()) {
             vrSession = null;
             Toast.makeText(this, getResources().getString(R.string.vr_sensors_missing), Toast.LENGTH_LONG).show();
+            return;
+        }
+        // The renderer reads each frame's pose ID and looks it up in the poses sent
+        VrVideoRenderer r = vrRenderer;
+        if (r != null) {
+            r.setPoseHistory(vrSession.getPoseHistory());
+            // Protocol v2: the bridge says what the driver really renders (FOV, mark, layout)
+            vrSession.setRenderInfoListener(r::setRenderInfo);
         }
     }
 
     private void stopVrSession() {
+        VrVideoRenderer r = vrRenderer;
+        if (r != null) {
+            r.setPoseHistory(null);
+        }
         if (vrSession != null) {
+            vrSession.setRenderInfoListener(null);
             vrSession.stop();
             vrSession = null;
         }
@@ -2806,10 +2819,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onPerfUpdate(final String text) {
+        // VR mode: add the pose mark / latency line of the last second
+        VrVideoRenderer r = vrRenderer;
+        String vrLine = r != null ? r.getFrameStats().summary() : "";
+        final String shown = vrLine.isEmpty() ? text : text + "\n" + vrLine;
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                performanceOverlayView.setText(text);
+                performanceOverlayView.setText(shown);
             }
         });
     }

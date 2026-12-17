@@ -37,6 +37,10 @@ public final class VrProtocol {
     public static final int PACKET_EXT_DISPLAY_INFO = 0x564D0003;
     /** Reserved for protocol v2. */
     public static final int PACKET_EXT_POSITION_FEEDBACK = 0x564D0004;
+    /** v2, bridge to client: what the SteamVR driver actually renders. */
+    public static final int PACKET_EXT_RENDER_INFO = 0x564D0005;
+    /** v2, bridge to client: the rotation a frame was rendered with, relative to its pose. */
+    public static final int PACKET_EXT_FRAME_POSE = 0x564D0006;
 
     // Handshake identity
     public static final int BOARD_CUSTOM = 4;
@@ -62,6 +66,103 @@ public final class VrProtocol {
     private static final int HEADER_SIZE = 12;
 
     private static final int DISPLAY_INFO_BODY_SIZE = 28;
+    private static final int RENDER_INFO_BODY_SIZE = 28;
+    private static final int FRAME_POSE_BODY_SIZE = 36;
+
+    /** RENDER_INFO flags bit 0: a FRAME_POSE follows for every frame. */
+    public static final int RENDER_FLAG_FRAME_POSE = 1;
+    /** RENDER_INFO flags bit 1: the pose mark carries the driver frame index, not the pose ID. */
+    public static final int RENDER_FLAG_MARK_FRAME_INDEX = 2;
+
+    /**
+     * RENDER_INFO body (v2): the eye images in the stream and the field of view the driver
+     * renders them with. Tangents are positive, left eye; the right eye mirrors outer/inner.
+     */
+    public static final class RenderInfo {
+        public final int eyeWidth;
+        public final int eyeHeight;
+        /** Rows above the eye images (a strip for the pose mark), 0 = none. */
+        public final int imageTop;
+        /** Pose mark cell size in stream pixels, 0 = no mark. */
+        public final int markCellPx;
+        public final int flags;
+        public final float tanOuter;
+        public final float tanInner;
+        public final float tanUp;
+        public final float tanDown;
+
+        public RenderInfo(int eyeWidth, int eyeHeight, int imageTop, int markCellPx, int flags,
+                          float tanOuter, float tanInner, float tanUp, float tanDown) {
+            this.eyeWidth = eyeWidth;
+            this.eyeHeight = eyeHeight;
+            this.imageTop = imageTop;
+            this.markCellPx = markCellPx;
+            this.flags = flags;
+            this.tanOuter = tanOuter;
+            this.tanInner = tanInner;
+            this.tanUp = tanUp;
+            this.tanDown = tanDown;
+        }
+
+        /** Sizes 16-8192, tangents 0.05-20 and finite: anything else is a corrupt packet. */
+        boolean isPlausible() {
+            return eyeWidth >= 16 && eyeWidth <= 8192 && eyeHeight >= 16 && eyeHeight <= 8192
+                    && imageTop <= 8192 && markCellPx <= 256
+                    && tanOk(tanOuter) && tanOk(tanInner) && tanOk(tanUp) && tanOk(tanDown);
+        }
+
+        private static boolean tanOk(float t) {
+            return t >= 0.05f && t <= 20f;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof RenderInfo)) {
+                return false;
+            }
+            RenderInfo r = (RenderInfo) o;
+            return eyeWidth == r.eyeWidth && eyeHeight == r.eyeHeight && imageTop == r.imageTop
+                    && markCellPx == r.markCellPx && flags == r.flags
+                    && tanOuter == r.tanOuter && tanInner == r.tanInner
+                    && tanUp == r.tanUp && tanDown == r.tanDown;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(eyeWidth, eyeHeight, imageTop, markCellPx, flags,
+                    tanOuter, tanInner, tanUp, tanDown);
+        }
+
+        @Override
+        public String toString() {
+            return String.format(java.util.Locale.ROOT,
+                    "eye %dx%d top=%d cell=%d flags=%d tan O%.3f I%.3f U%.3f D%.3f",
+                    eyeWidth, eyeHeight, imageTop, markCellPx, flags, tanOuter, tanInner, tanUp, tanDown);
+        }
+    }
+
+    /** FRAME_POSE body (v2). rendered head rotation = head(poseId) * delta, head frame. */
+    public static final class FramePose {
+        public final long poseId;
+        public final long frameIndex;
+        /** x, y, z, w */
+        public final float[] delta;
+        public final float predictionSeconds;
+
+        public FramePose(long poseId, long frameIndex, float[] delta, float predictionSeconds) {
+            this.poseId = poseId;
+            this.frameIndex = frameIndex;
+            this.delta = delta;
+            this.predictionSeconds = predictionSeconds;
+        }
+    }
+
+    /** Receives the v2 extensions found in a bundle from the bridge. */
+    public interface BridgeExtensionHandler {
+        void onRenderInfo(RenderInfo info);
+
+        void onFramePose(FramePose pose);
+    }
 
     /**
      * DISPLAY_INFO body. Tangents are positive half-angle tangents of the left eye's field of
@@ -132,6 +233,8 @@ public final class VrProtocol {
         HEARTBEAT,
         PING,
         SENSOR_INFO_ACK,
+        /** A bundle: read its entries with {@link #parseBridgeBundle}. */
+        BUNDLE,
         OTHER,
         INVALID
     }
@@ -318,8 +421,53 @@ public final class VrProtocol {
                     return new ServerPacket(ServerPacketKind.INVALID, 0);
                 }
                 return new ServerPacket(ServerPacketKind.PING, b.getInt());
+            case PACKET_BUNDLE:
+                return new ServerPacket(ServerPacketKind.BUNDLE, 0);
             default:
                 return new ServerPacket(ServerPacketKind.OTHER, type);
+        }
+    }
+
+    /**
+     * Reads the RENDER_INFO and FRAME_POSE entries of a bundle from the bridge. Each entry is
+     * u16 length, then that many bytes starting with an int32 type. Other entries, bad
+     * lengths and implausible values are skipped. Never throws on bad input.
+     */
+    public static void parseBridgeBundle(byte[] data, int length, BridgeExtensionHandler handler) {
+        if (data == null || length < HEADER_SIZE || length > data.length) {
+            return;
+        }
+        ByteBuffer b = ByteBuffer.wrap(data, 0, length).order(ByteOrder.BIG_ENDIAN);
+        if (b.getInt() != PACKET_BUNDLE) {
+            return;
+        }
+        b.getLong();
+        while (b.remaining() >= 2) {
+            int entryLen = b.getShort() & 0xFFFF;
+            if (entryLen < 4 || entryLen > b.remaining()) {
+                return;
+            }
+            int start = b.position();
+            int type = b.getInt();
+            int bodyLen = entryLen - 4;
+            if (type == PACKET_EXT_RENDER_INFO && bodyLen >= RENDER_INFO_BODY_SIZE) {
+                RenderInfo info = new RenderInfo(b.getShort() & 0xFFFF, b.getShort() & 0xFFFF,
+                        b.getShort() & 0xFFFF, b.getShort() & 0xFFFF, b.getInt(),
+                        b.getFloat(), b.getFloat(), b.getFloat(), b.getFloat());
+                if (info.isPlausible()) {
+                    handler.onRenderInfo(info);
+                }
+            } else if (type == PACKET_EXT_FRAME_POSE && bodyLen >= FRAME_POSE_BODY_SIZE) {
+                long poseId = b.getLong();
+                long frame = b.getLong();
+                float[] q = {b.getFloat(), b.getFloat(), b.getFloat(), b.getFloat()};
+                float prediction = b.getFloat();
+                float n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+                if (n > 0.9f && n < 1.1f) {
+                    handler.onFramePose(new FramePose(poseId, frame, q, prediction));
+                }
+            }
+            b.position(start + entryLen);
         }
     }
 }

@@ -21,11 +21,21 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Lifecycle, driven by Game: {@link #start} when the stream connects, {@link #pause} /
  * {@link #resume} around picture-in-picture, {@link #stop} when the stream ends.</p>
  */
-public final class VrSession implements PoseSource.Listener {
+public final class VrSession implements PoseSource.Listener, VrProtocol.BridgeExtensionHandler,
+        android.hardware.SensorEventListener {
+    /** Prediction horizon before the renderer has measured the latency. */
+    static final long DEFAULT_PREDICTION_US = 40_000L;
+
+    /** Told when the bridge reports a new RENDER_INFO. Called on a network thread. */
+    public interface RenderInfoListener {
+        void onRenderInfo(VrProtocol.RenderInfo info);
+    }
+
     private final Context context;
     private final VrSettings settings;
     private final String pcHost;
     private final VrStats stats = new VrStats();
+    private final PoseHistory poseHistory = new PoseHistory();
     private final List<VrDestination> destinations = new CopyOnWriteArrayList<>();
 
     private HandlerThread sensorThread;
@@ -34,6 +44,10 @@ public final class VrSession implements PoseSource.Listener {
     private boolean started;
     private boolean paused;
     private volatile VrProtocol.DisplayInfo displayInfo;
+    private volatile VrProtocol.RenderInfo renderInfo;
+    private final float[] predicted = new float[4];
+    private SensorManager gyroManager;
+    private volatile RenderInfoListener renderInfoListener;
 
     public VrSession(Context context, VrSettings settings, String pcHost) {
         this.context = context.getApplicationContext();
@@ -47,6 +61,11 @@ public final class VrSession implements PoseSource.Listener {
 
     public VrStats getStats() {
         return stats;
+    }
+
+    /** Poses sent to the bridge by pose ID, for the renderer's pose mark lookup. */
+    public PoseHistory getPoseHistory() {
+        return poseHistory;
     }
 
     /** @return false if this phone lacks the sensors for the chosen fusion mode */
@@ -63,6 +82,7 @@ public final class VrSession implements PoseSource.Listener {
         }
         for (VrDestination d : destinations) {
             d.setDisplayInfo(displayInfo);
+            d.setExtensionHandler(this);
             d.start();
         }
 
@@ -78,6 +98,7 @@ public final class VrSession implements PoseSource.Listener {
             stop();
             return false;
         }
+        startGyro();
         LimeLog.info("VR: pose source " + source.describe() + ", " + destinations.size() + " destination(s)");
         return true;
     }
@@ -91,6 +112,7 @@ public final class VrSession implements PoseSource.Listener {
             source.stop();
             source = null;
         }
+        stopGyro();
         if (sensorThread != null) {
             sensorThread.quitSafely();
             sensorThread = null;
@@ -107,6 +129,7 @@ public final class VrSession implements PoseSource.Listener {
     public synchronized void pause() {
         if (started && !paused && source != null) {
             source.stop();
+            stopGyro();
             paused = true;
         }
     }
@@ -114,6 +137,9 @@ public final class VrSession implements PoseSource.Listener {
     public synchronized void resume() {
         if (started && paused && source != null) {
             paused = !source.start(this);
+            if (!paused) {
+                startGyro();
+            }
         }
     }
 
@@ -126,6 +152,34 @@ public final class VrSession implements PoseSource.Listener {
         if (info != null) {
             LimeLog.info("VR: display info " + info);
         }
+    }
+
+    /** Gets every new RENDER_INFO, and the current one right away if there is one. */
+    public void setRenderInfoListener(RenderInfoListener listener) {
+        renderInfoListener = listener;
+        VrProtocol.RenderInfo info = renderInfo;
+        if (listener != null && info != null) {
+            listener.onRenderInfo(info);
+        }
+    }
+
+    @Override
+    public void onRenderInfo(VrProtocol.RenderInfo info) {
+        if (info.equals(renderInfo)) {
+            return;
+        }
+        renderInfo = info;
+        LimeLog.info("VR: render info " + info);
+        RenderInfoListener l = renderInfoListener;
+        if (l != null) {
+            l.onRenderInfo(info);
+        }
+    }
+
+    @Override
+    public void onFramePose(VrProtocol.FramePose pose) {
+        poseHistory.setFrameDelta(pose.poseId, pose.frameIndex, pose.delta);
+        poseHistory.addFramePose(pose.frameIndex, pose.poseId, pose.delta);
     }
 
     /**
@@ -152,11 +206,62 @@ public final class VrSession implements PoseSource.Listener {
     @Override
     public void onPose(float[] qXyzw, float[] linearAccel, long timestampNs) {
         long tsUs = timestampNs / 1000L;
+        // The bridge gets the rotation predicted to when this sample's frame will light up
+        // on the phone, so the PC renders about where the head will be and the timewarp
+        // only corrects the prediction error. Extra destinations (body trackers) get the
+        // sensor's own rotation.
+        float[] toBridge = qXyzw;
+        if (settings.prediction) {
+            long horizonUs = poseHistory.getTargetLatencyUs();
+            if (horizonUs <= 0) {
+                horizonUs = DEFAULT_PREDICTION_US;
+            }
+            horizonUs = Math.min(horizonUs, settings.predictionMaxMs * 1000L);
+            if (poseHistory.prediction().predict(qXyzw, horizonUs / 1e6f, tsUs, predicted)) {
+                toBridge = predicted;
+            }
+        }
         // Sensor thread. The copy-on-write list makes this safe against a concurrent stop().
         for (VrDestination d : destinations) {
-            d.sendPose(qXyzw, linearAccel, tsUs);
+            long poseId = d.sendPose(d.isBridge() ? toBridge : qXyzw, linearAccel, tsUs);
+            if (poseId != 0 && d.isBridge()) {
+                poseHistory.add(poseId, toBridge, qXyzw, tsUs);
+            }
         }
     }
+
+    /** Gyroscope for the prediction, on the sensor thread, whatever the fusion mode. */
+    private void startGyro() {
+        if (!settings.prediction || sensorHandler == null) {
+            return;
+        }
+        SensorManager sm = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
+        android.hardware.Sensor gyro = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE);
+        if (gyro == null) {
+            LimeLog.warning("VR: no gyroscope, prediction off");
+            return;
+        }
+        int periodUs = settings.sensorRateHz > 0 ? 1_000_000 / settings.sensorRateHz : 0;
+        poseHistory.prediction().reset();
+        sm.registerListener(this, gyro, periodUs, 0, sensorHandler);
+        gyroManager = sm;
+    }
+
+    private void stopGyro() {
+        if (gyroManager != null) {
+            gyroManager.unregisterListener(this);
+            gyroManager = null;
+        }
+    }
+
+    @Override
+    public void onSensorChanged(android.hardware.SensorEvent event) {
+        poseHistory.prediction().onGyro(event.values[0], event.values[1], event.values[2],
+                event.timestamp / 1000L);
+    }
+
+    @Override
+    public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
 
     private PoseSource createSource(Handler handler) {
         SensorManager sm = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);

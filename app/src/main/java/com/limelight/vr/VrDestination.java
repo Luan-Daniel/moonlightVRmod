@@ -49,6 +49,7 @@ public final class VrDestination {
     private long lastSentMs;
     private long lastRetryMs;
     private long packetNumber;
+    private volatile VrProtocol.BridgeExtensionHandler extensionHandler;
 
     private static final int DISPLAY_INFO_INTERVAL_MS = 1000;
     private volatile VrProtocol.DisplayInfo displayInfo;
@@ -115,11 +116,17 @@ public final class VrDestination {
         displayInfoDirty = true;
     }
 
-    /** Sends one pose sample. Dropped silently until the destination is streaming. */
-    public void sendPose(float[] q, float[] linearAccel, long sensorTimestampUs) {
+    /**
+     * Sends one pose sample. Dropped silently until the destination is streaming.
+     *
+     * @return the packet number it went out with (the pose ID for the bridge), or 0 if
+     *         it was dropped
+     */
+    public long sendPose(float[] q, float[] linearAccel, long sensorTimestampUs) {
         if (state != State.STREAMING) {
-            return;
+            return 0;
         }
+        long poseId;
         synchronized (this) {
             VrProtocol.DisplayInfo di = null;
             if (isBridge && displayInfo != null) {
@@ -130,13 +137,24 @@ public final class VrDestination {
                     lastDisplayInfoMs = now;
                 }
             }
-            int len = VrProtocol.writePose(sendBuffer, nextPacketNumber(), q, linearAccel,
+            poseId = nextPacketNumber();
+            int len = VrProtocol.writePose(sendBuffer, poseId, q, linearAccel,
                     isBridge, sensorTimestampUs, VrClock.nowUs(), di);
             send(len);
         }
         if (isBridge) {
             stats.onPoseSent(sensorTimestampUs);
         }
+        return poseId;
+    }
+
+    public boolean isBridge() {
+        return isBridge;
+    }
+
+    /** Called on this destination's receive thread for each v2 extension from the bridge. */
+    public void setExtensionHandler(VrProtocol.BridgeExtensionHandler handler) {
+        extensionHandler = handler;
     }
 
     /** Asks the server to recenter (yaw or full reset). */
@@ -260,6 +278,13 @@ public final class VrDestination {
                     LimeLog.info("VR: streaming pose to " + describe());
                     displayInfoDirty = true;
                     state = State.STREAMING;
+                }
+                break;
+            case BUNDLE:
+                // v2 extensions (RENDER_INFO, FRAME_POSE) only come from the bridge
+                VrProtocol.BridgeExtensionHandler h = extensionHandler;
+                if (isBridge && h != null) {
+                    VrProtocol.parseBridgeBundle(data, length, h);
                 }
                 break;
             case PING:

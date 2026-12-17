@@ -373,5 +373,12 @@
     <string name="title_vr_custom_k2">Custom: distortion k2</string>
     <string name="title_vr_custom_fov">Custom: lens field of view per side (degrees)</string>
     <string name="title_vr_send_display_info">Send display data to the bridge</string>
+    <string name="title_vr_reprojection">Reprojection (timewarp)</string>
+    <string name="title_vr_prediction">Head prediction</string>
+    <string name="summary_vr_prediction">Predicts the head rotation from the gyroscope: the PC renders where the head will be, and the timewarp aims at when the frame is shown. Keep SteamVR prediction off in the bridge</string>
+    <string name="title_vr_prediction_max_ms">Maximum prediction (ms)</string>
+    <string name="summary_vr_prediction_max_ms">The prediction follows the measured latency up to this limit (default 80)</string>
+    <string name="summary_vr_reprojection">Turns each frame by the head motion since the PC rendered it (rotation-only timewarp). Needs the SunshineVRBridge driver\'s pose mark</string>
+    <string name="vr_invalid_port">Invalid port: use a number from 1 to 65535</string>
     <string name="summary_vr_send_display_info">The PC renders with this phone\'s resolution, refresh rate and lens field of view (needs the SunshineVRBridge driver; turn off with VRto3D)</string>
 </resources>

@@ -26,6 +26,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.Toast;
 
 import com.limelight.LimeLog;
 import com.limelight.PcView;
@@ -303,6 +304,18 @@ public class StreamSettings extends Activity {
 
             addPreferencesFromResource(R.xml.preferences);
             PreferenceScreen screen = getPreferenceScreen();
+
+            // Bridge port: refuse values the session would silently replace with 6970
+            findPreference(VrSettings.KEY_BRIDGE_PORT).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+                @Override
+                public boolean onPreferenceChange(Preference preference, Object newValue) {
+                    if (VrSettings.isValidPort(String.valueOf(newValue).trim())) {
+                        return true;
+                    }
+                    Toast.makeText(getActivity(), R.string.vr_invalid_port, Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            });
 
             findPreference(VrSettings.KEY_VIEWER_IMPORT).setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
                 @Override

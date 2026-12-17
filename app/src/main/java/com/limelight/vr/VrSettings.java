@@ -30,6 +30,9 @@ public final class VrSettings {
     public static final String KEY_EXTRA_DESTINATIONS = "vr_extra_destinations";
     public static final String KEY_RENDER = "vr_render";
     public static final String KEY_SEND_DISPLAY_INFO = "vr_send_display_info";
+    public static final String KEY_REPROJECTION = "vr_reprojection";
+    public static final String KEY_PREDICTION = "vr_prediction";
+    public static final String KEY_PREDICTION_MAX_MS = "vr_prediction_max_ms";
     public static final String KEY_VIEWER = "vr_viewer";
     public static final String KEY_IMAGE_FOV = "vr_image_fov";
     public static final String KEY_SCREEN_WIDTH_MM = "vr_screen_width_mm";
@@ -100,6 +103,12 @@ public final class VrSettings {
     public final float imageFovDegrees;
     /** Physical screen width override in millimeters, 0 = use the display's DPI. */
     public final float screenWidthMm;
+    /** Rotation-only timewarp with the pose read from each frame (experimental). */
+    public final boolean reprojection;
+    /** Predict the head rotation from the gyroscope (sent pose and timewarp). */
+    public final boolean prediction;
+    /** Longest prediction sent to the PC, ms. */
+    public final int predictionMaxMs;
 
     private VrSettings(SharedPreferences p) {
         bridgePort = parsePort(p.getString(KEY_BRIDGE_PORT, null), VrProtocol.DEFAULT_BRIDGE_PORT);
@@ -114,6 +123,9 @@ public final class VrSettings {
         imageFovDegrees = clamp(parseFloat(p.getString(KEY_IMAGE_FOV, null), 90f), 30f, 170f);
         screenWidthMm = clamp(parseFloat(p.getString(KEY_SCREEN_WIDTH_MM, null), 0f), 0f, 400f);
         viewer = viewerFromPrefs(p);
+        reprojection = p.getBoolean(KEY_REPROJECTION, true);
+        prediction = p.getBoolean(KEY_PREDICTION, true);
+        predictionMaxMs = Math.max(0, Math.min(200, parseInt(p.getString(KEY_PREDICTION_MAX_MS, null), 80)));
     }
 
     private static ViewerProfile viewerFromPrefs(SharedPreferences p) {
@@ -262,6 +274,11 @@ public final class VrSettings {
         } catch (NumberFormatException e) {
             return def;
         }
+    }
+
+    /** For the settings screen: is this a usable UDP port (1-65535)? */
+    public static boolean isValidPort(String s) {
+        return parsePort(s, -1) > 0;
     }
 
     static int parsePort(String s, int def) {
