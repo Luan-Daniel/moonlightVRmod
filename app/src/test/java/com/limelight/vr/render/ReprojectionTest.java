@@ -107,12 +107,4 @@ public class ReprojectionTest {
         angle = Reprojection.delta(rendered, null, now, Reprojection.Mount.LANDSCAPE_LEFT, m);
         assertEquals(Math.toRadians(4), angle, 1e-4);
     }
-
-    @Test
-    public void markIdOrderWrapsAround() {
-        assertTrue(VrVideoRenderer.isNewer(11, 10));
-        assertTrue(!VrVideoRenderer.isNewer(10, 10));
-        assertTrue(!VrVideoRenderer.isNewer(9, 10));
-        assertTrue(VrVideoRenderer.isNewer(2, 0xFFFFFFF0L));
-    }
 }

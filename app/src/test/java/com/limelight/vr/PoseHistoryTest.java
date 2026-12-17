@@ -40,26 +40,33 @@ public class PoseHistoryTest {
     }
 
     @Test
-    public void framePoseDeltaByFullId() {
+    public void framePoseDeltaByIdAndParity() {
         PoseHistory h = new PoseHistory();
         h.add(7, new float[]{0, 0, 0, 1}, 1);
         h.add(8, new float[]{0, 0, 0, 1}, 2);
         PoseHistory.Entry e = new PoseHistory.Entry();
         assertTrue(h.find(7, e));
-        assertFalse(e.hasFrameDelta);
-        assertEquals(1f, e.frameDelta[3], 0f);
+        assertFalse(e.hasFrameDelta[0]);
+        assertFalse(e.hasFrameDelta[1]);
+        assertEquals(1f, e.frameDelta[0][3], 0f);
 
-        assertTrue(h.setFrameDelta(7, new float[]{0f, 0.6f, 0f, 0.8f}));
-        assertFalse(h.setFrameDelta(9, new float[]{0f, 0f, 0f, 1f}));
+        // Two consecutive driver frames rendered from pose 7, each with its own delta
+        assertTrue(h.setFrameDelta(7, 40, new float[]{0f, 0.6f, 0f, 0.8f}));
+        assertTrue(h.setFrameDelta(7, 41, new float[]{0f, 0.8f, 0f, 0.6f}));
+        assertFalse(h.setFrameDelta(9, 42, new float[]{0f, 0f, 0f, 1f}));
         assertTrue(h.find(7, e));
-        assertTrue(e.hasFrameDelta);
-        assertEquals(0.6f, e.frameDelta[1], 0f);
+        assertTrue(e.hasFrameDelta[0]);
+        assertTrue(e.hasFrameDelta[1]);
+        assertEquals(0.6f, e.frameDelta[0][1], 0f);
+        assertEquals(0.8f, e.frameDelta[1][1], 0f);
+        assertEquals(1, e.latestParity);
 
-        // The slot is reused: the delta must not stick to the new pose
+        // The slot is reused: the deltas must not stick to the new pose
         for (int i = 0; i < PoseHistory.CAPACITY; i++) {
             h.add(100 + i, new float[]{0, 0, 0, 1}, i);
         }
         assertTrue(h.find(100 + PoseHistory.CAPACITY - 2, e));
-        assertFalse(e.hasFrameDelta);
+        assertFalse(e.hasFrameDelta[0]);
+        assertFalse(e.hasFrameDelta[1]);
     }
 }

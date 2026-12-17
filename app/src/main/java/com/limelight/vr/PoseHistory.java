@@ -16,8 +16,11 @@ public final class PoseHistory {
     private final long[] ids = new long[CAPACITY];
     private final float[] quats = new float[CAPACITY * 4];
     private final long[] sensorTsUs = new long[CAPACITY];
-    private final float[] frameDeltas = new float[CAPACITY * 4];
-    private final boolean[] hasFrameDelta = new boolean[CAPACITY];
+    // FRAME_POSE deltas per pose and driver frame parity: with SteamVR prediction several
+    // consecutive frames can carry the same pose ID, each with its own delta
+    private final float[] frameDeltas = new float[CAPACITY * 2 * 4];
+    private final boolean[] hasFrameDelta = new boolean[CAPACITY * 2];
+    private final int[] latestParity = new int[CAPACITY];
     private int next;
     private int count;
 
@@ -28,18 +31,21 @@ public final class PoseHistory {
         public final float[] q = new float[4];
         public long sensorTimestampUs;
         /**
-         * From the bridge's FRAME_POSE (v2): rendered head rotation = head(pose) * frameDelta,
-         * in head axes. Identity when the bridge sent none (no SteamVR prediction).
+         * From the bridge's FRAME_POSE (v2), by driver frame parity (even, odd): rendered
+         * head rotation = head(pose) * frameDelta, in head axes. Identity where none came.
          */
-        public final float[] frameDelta = {0f, 0f, 0f, 1f};
-        public boolean hasFrameDelta;
+        public final float[][] frameDelta = {{0f, 0f, 0f, 1f}, {0f, 0f, 0f, 1f}};
+        public final boolean[] hasFrameDelta = new boolean[2];
+        /** Parity of the last FRAME_POSE received for this pose. */
+        public int latestParity;
     }
 
     public synchronized void add(long poseId, float[] qXyzw, long sensorTimestampUs) {
         ids[next] = poseId;
         System.arraycopy(qXyzw, 0, quats, next * 4, 4);
         sensorTsUs[next] = sensorTimestampUs;
-        hasFrameDelta[next] = false;
+        hasFrameDelta[next * 2] = false;
+        hasFrameDelta[next * 2 + 1] = false;
         next = (next + 1) % CAPACITY;
         if (count < CAPACITY) {
             count++;
@@ -66,17 +72,20 @@ public final class PoseHistory {
     }
 
     /**
-     * Records the bridge's FRAME_POSE for a pose (full 64-bit ID). A later one for the same
-     * pose replaces it: frames that reuse a pose are rare and close in time.
+     * Records the bridge's FRAME_POSE for a pose (full 64-bit ID) and driver frame. A later
+     * frame of the same parity replaces the earlier one.
      *
      * @return false if the pose is not in the history
      */
-    public synchronized boolean setFrameDelta(long poseId, float[] deltaXyzw) {
+    public synchronized boolean setFrameDelta(long poseId, long frameIndex, float[] deltaXyzw) {
+        int parity = (int) (frameIndex & 1);
         for (int k = 1; k <= count; k++) {
             int i = (next - k + CAPACITY) % CAPACITY;
             if (ids[i] == poseId) {
-                System.arraycopy(deltaXyzw, 0, frameDeltas, i * 4, 4);
-                hasFrameDelta[i] = true;
+                int slot = i * 2 + parity;
+                System.arraycopy(deltaXyzw, 0, frameDeltas, slot * 4, 4);
+                hasFrameDelta[slot] = true;
+                latestParity[i] = parity;
                 return true;
             }
         }
@@ -101,14 +110,18 @@ public final class PoseHistory {
         out.poseId = ids[i];
         System.arraycopy(quats, i * 4, out.q, 0, 4);
         out.sensorTimestampUs = sensorTsUs[i];
-        out.hasFrameDelta = hasFrameDelta[i];
-        if (hasFrameDelta[i]) {
-            System.arraycopy(frameDeltas, i * 4, out.frameDelta, 0, 4);
-        } else {
-            out.frameDelta[0] = 0f;
-            out.frameDelta[1] = 0f;
-            out.frameDelta[2] = 0f;
-            out.frameDelta[3] = 1f;
+        out.latestParity = latestParity[i];
+        for (int p = 0; p < 2; p++) {
+            int slot = i * 2 + p;
+            out.hasFrameDelta[p] = hasFrameDelta[slot];
+            if (hasFrameDelta[slot]) {
+                System.arraycopy(frameDeltas, slot * 4, out.frameDelta[p], 0, 4);
+            } else {
+                out.frameDelta[p][0] = 0f;
+                out.frameDelta[p][1] = 0f;
+                out.frameDelta[p][2] = 0f;
+                out.frameDelta[p][3] = 1f;
+            }
         }
     }
 }

@@ -3,6 +3,29 @@
 Uma entrada por build entregue para teste, a mais nova primeiro. Cada entrada traz o que mudou
 e o que testar no celular.
 
+## 2026-12-17 (noite): contador `stale` corrigido, FRAME_POSE por quadro
+
+O teste do Gil mostrou `stale` em quase todos os quadros. A regra anterior guardava o maior ID
+já lido; quando o driver ainda carimbava IDs de uma conexão anterior (maiores) no começo do
+stream, todo quadro depois disso parecia atrasado e **a reprojeção ficava desligada em quase
+todos os quadros**. Por isso os testes com e sem reprojeção deram o mesmo resultado.
+
+### Mudanças
+
+- Só conta como atrasado um quadro cujo mark repete o anterior (mesmo ID e, com o mark
+  alternado da ponte 0.2.1, mesma polaridade), e só com IDs desta conexão.
+- Com a predição do SteamVR, quadros seguidos costumam ter o mesmo ID de pose com deltas
+  diferentes; o app guardava só o último FRAME_POSE de cada ID e podia aplicar o delta do quadro
+  errado. Agora guarda um por paridade de quadro do driver e escolhe pela polaridade do mark.
+
+### O que testar
+
+1. Com a ponte nova (predição desligada por padrão) e reprojeção ligada: `stale` deve ficar
+   perto de 0 em movimento e `timewarp` deve mostrar um ângulo diferente de zero ao girar.
+2. Giro lento e rápido: a imagem deve continuar suave e mais "presa" ao mundo do que com a
+   reprojeção desligada.
+3. Opcional: `steamvr_prediction = true` com reprojeção ligada, para ver se o tremor some agora.
+
 ## 2026-12-17 (tarde): jitter da reprojeção e linha da faixa do mark
 
 Correções a partir do teste do Gil (predição do SteamVR, FOV assimétrico com overscan 1.1 e

@@ -186,8 +186,11 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
     private final PoseMark.Result markResult = new PoseMark.Result();
     private int markMisses;
     private int markCellPx = PoseMark.DEFAULT_CELL_PX;
-    /** Last fresh mark ID (low 32 bits), -1 before the first. */
+    /** Mark ID (low 32 bits) of the last frame with a known pose, -1 before the first. */
     private long lastMarkId = -1;
+    private boolean lastMarkInverted;
+    /** An inverted mark was seen: the driver alternates it, odd driver frames inverted. */
+    private boolean markAlternates;
     /** RENDER_INFO said a FRAME_POSE comes for every frame (SteamVR prediction on). */
     private boolean framePosesExpected;
     /** RENDER_INFO waiting to be applied on the GL thread. */
@@ -403,32 +406,45 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
         boolean warped = false;
         float warpDeg = 0f;
         PoseHistory history = poseHistory;
-        if (mark != null && mark.status == PoseMark.Status.OK) {
-            // Pose IDs only grow. A new frame whose mark is not newer than the last one is a
-            // stale mark: in slow motion the encoder can leave the mark's macroblocks as they
-            // were while the picture around them changed. Warping with that older pose
-            // overshoots by one frame of motion and snaps back on the next fresh mark.
-            stale = lastMarkId >= 0 && !isNewer(mark.poseId, lastMarkId);
-            if (!stale) {
-                lastMarkId = mark.poseId;
-            }
+        if (mark != null && mark.status == PoseMark.Status.OK && mark.inverted) {
+            // The driver draws the mark inverted on odd frames (bridge 0.2.1, mark_alternate)
+            markAlternates = true;
         }
-        if (mark != null && mark.status == PoseMark.Status.OK && !stale && history != null
+        if (mark != null && mark.status == PoseMark.Status.OK && history != null
                 && history.find(mark.poseId, renderedPose)) {
-            found = true;
-            latencyUs = nowUs - renderedPose.sensorTimestampUs;
-            framePoseMissing = framePosesExpected && !renderedPose.hasFrameDelta;
-            // Without its FRAME_POSE the rendered rotation is unknown (SteamVR predicted it):
-            // better not to warp than to warp by the prediction
-            if (config.reproject && !framePoseMissing && history.latest(currentPose)) {
-                float angle = Reprojection.delta(renderedPose.q,
-                        renderedPose.hasFrameDelta ? renderedPose.frameDelta : null,
-                        currentPose.q, config.mount, delta);
-                if (angle <= Reprojection.MAX_ANGLE_RAD) {
-                    warped = true;
-                    warpDeg = (float) Math.toDegrees(angle);
-                } else {
-                    Reprojection.identity(delta);
+            // With SteamVR prediction consecutive frames often share a pose ID, each with its
+            // own FRAME_POSE delta; the mark's polarity tells the frames apart when the
+            // driver alternates it. A frame whose mark repeats the last one in ID and
+            // polarity is a stale mark: the encoder kept the mark's macroblocks while the
+            // picture changed, and warping with it overshoots then snaps back. Without
+            // alternation a repeated ID is only called stale when no prediction is in use.
+            boolean sameId = mark.poseId == lastMarkId;
+            if (markAlternates) {
+                stale = sameId && mark.inverted == lastMarkInverted;
+            } else {
+                stale = sameId && !framePosesExpected;
+            }
+            lastMarkId = mark.poseId;
+            lastMarkInverted = mark.inverted;
+
+            if (!stale) {
+                found = true;
+                latencyUs = nowUs - renderedPose.sensorTimestampUs;
+                int parity = markAlternates ? (mark.inverted ? 1 : 0) : renderedPose.latestParity;
+                boolean hasDelta = renderedPose.hasFrameDelta[parity];
+                framePoseMissing = framePosesExpected && !hasDelta;
+                float[] frameDelta = hasDelta ? renderedPose.frameDelta[parity] : null;
+                // Without its FRAME_POSE the rendered rotation is unknown (SteamVR predicted
+                // it): better not to warp than to warp by the prediction
+                if (config.reproject && !framePoseMissing && history.latest(currentPose)) {
+                    float angle = Reprojection.delta(renderedPose.q, frameDelta,
+                            currentPose.q, config.mount, delta);
+                    if (angle <= Reprojection.MAX_ANGLE_RAD) {
+                        warped = true;
+                        warpDeg = (float) Math.toDegrees(angle);
+                    } else {
+                        Reprojection.identity(delta);
+                    }
                 }
             }
         }
@@ -441,11 +457,6 @@ public final class VrVideoRenderer implements SurfaceTexture.OnFrameAvailableLis
                 LimeLog.info(summary);
             }
         }
-    }
-
-    /** Is a newer than b, comparing the 32-bit IDs of the mark with wraparound? */
-    static boolean isNewer(long a, long b) {
-        return (int) (a - b) > 0;
     }
 
     /**
