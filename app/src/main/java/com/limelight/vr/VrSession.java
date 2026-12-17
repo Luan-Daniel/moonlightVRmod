@@ -29,6 +29,7 @@ public final class VrSession implements PoseSource.Listener {
     private final List<VrDestination> destinations = new CopyOnWriteArrayList<>();
 
     private HandlerThread sensorThread;
+    private Handler sensorHandler;
     private PoseSource source;
     private boolean started;
     private boolean paused;
@@ -67,7 +68,8 @@ public final class VrSession implements PoseSource.Listener {
 
         sensorThread = new HandlerThread("VR-Sensors", Process.THREAD_PRIORITY_URGENT_DISPLAY);
         sensorThread.start();
-        source = createSource(new Handler(sensorThread.getLooper()));
+        sensorHandler = new Handler(sensorThread.getLooper());
+        source = createSource(sensorHandler);
         started = true;
         paused = false;
 
@@ -93,6 +95,7 @@ public final class VrSession implements PoseSource.Listener {
             sensorThread.quitSafely();
             sensorThread = null;
         }
+        sensorHandler = null;
         for (VrDestination d : destinations) {
             d.stop();
         }
@@ -125,12 +128,25 @@ public final class VrSession implements PoseSource.Listener {
         }
     }
 
-    /** Recenter: yaw only, or a full reset (yaw + tilt reference). */
-    public void recenter(boolean full) {
-        int action = full ? VrProtocol.USER_ACTION_RESET_FULL : VrProtocol.USER_ACTION_RESET_YAW;
-        for (VrDestination d : destinations) {
-            d.sendUserAction(action);
+    /**
+     * Recenter: yaw only, or a full reset (yaw + tilt reference).
+     *
+     * <p>Called from the UI thread (volume keys). Sending a datagram there throws
+     * NetworkOnMainThreadException and kills the app, so the send runs on the sensor thread,
+     * which already does all the other pose sends.</p>
+     */
+    public synchronized void recenter(boolean full) {
+        final int action = full ? VrProtocol.USER_ACTION_RESET_FULL : VrProtocol.USER_ACTION_RESET_YAW;
+        Handler h = sensorHandler;
+        if (!started || h == null) {
+            return;
         }
+        h.post(() -> {
+            for (VrDestination d : destinations) {
+                d.sendUserAction(action);
+            }
+        });
+        LimeLog.info("VR: recenter requested (" + (full ? "full" : "yaw") + ")");
     }
 
     @Override
