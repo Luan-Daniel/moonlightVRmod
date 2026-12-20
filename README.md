@@ -110,12 +110,14 @@ the APKs as artifacts.
 
 1. Bump `vrmodVersion` in `app/build.gradle` and add the entry to
    [docs/VR-CHANGELOG.md](docs/VR-CHANGELOG.md).
-2. Merge to `master`.
-3. Publish a GitHub release with tag `vr-vX.Y.Z` on that commit. The
-   [release workflow](.github/workflows/release.yml) builds Moonlight VR and attaches
-   `moonlightVRmod-X.Y.Z.apk` with its SHA-256. With the signing secrets set (see the workflow
-   file) the APK is signed with the project's release key and updates in place; without them
-   the debug APK is attached.
+2. Merge to `master`. That is all: the [release workflow](.github/workflows/release.yml) sees
+   that there is no release `vr-vX.Y.Z` yet, creates it with the changelog entry as notes,
+   runs the VR unit tests, builds Moonlight VR, attaches `moonlightVRmod-X.Y.Z.apk` with its
+   SHA-256 and publishes it. Pushes that do not change `vrmodVersion` do nothing.
+
+With the signing secrets set (see the workflow file) the APK is signed with the project's
+release key and updates in place; without them the debug APK is attached. Publishing a release
+by hand with tag `vr-vX.Y.Z`, or running the workflow by hand, rebuilds an existing tag.
 
 ## Credits
 
