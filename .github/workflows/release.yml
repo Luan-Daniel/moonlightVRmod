@@ -1,0 +1,99 @@
+name: Release
+
+# Builds Moonlight VR (the "vrmod" flavor, app ID com.limelight.vrmod...) and attaches the APK
+# to a GitHub release. Publish a release with tag vr-vX.Y.Z (X.Y.Z = vrmodVersion in
+# app/build.gradle), or run this by hand for an existing tag.
+#
+# Signing: with the repository secrets VRMOD_KEYSTORE_BASE64 (base64 of a .jks/.keystore),
+# VRMOD_KEYSTORE_PASSWORD, VRMOD_KEY_ALIAS and VRMOD_KEY_PASSWORD the release APK is signed
+# with that key, so every release updates the previous one in place. Without them the debug
+# APK is attached instead; its key changes between builds, so updating means uninstalling
+# first.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vr-vX.Y.Z)
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  apk:
+    name: Build and attach APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+
+      - name: Check tag against app/build.gradle
+        run: |
+          version=$(sed -n 's/^def vrmodVersion = "\([^"]*\)".*/\1/p' app/build.gradle)
+          echo "vrmodVersion: $version, tag: $TAG"
+          if [ "vr-v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match vrmodVersion $version in app/build.gradle"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
+      - name: Unit tests
+        run: ./gradlew testNonRootVrmodDebugUnitTest
+
+      - name: Build APKs
+        run: ./gradlew assembleNonRootVrmodRelease assembleNonRootVrmodDebug
+
+      - name: Sign or pick the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.VRMOD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.VRMOD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VRMOD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VRMOD_KEY_PASSWORD }}
+        run: |
+          out="moonlightVRmod-$VERSION.apk"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            unsigned=$(ls app/build/outputs/apk/nonRootVrmod/release/*.apk | head -n1)
+            "$tools/zipalign" -p -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" \
+              --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:KEY_PASSWORD --out "$out" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" verify "$out"
+            rm -f "$RUNNER_TEMP/release.keystore"
+            echo "Signed release APK: $out"
+          else
+            out="moonlightVRmod-$VERSION-debug.apk"
+            cp app/build/outputs/apk/nonRootVrmod/debug/*.apk "$out"
+            echo "::warning::No signing secrets: attaching the debug APK ($out)"
+          fi
+          sha256sum "$out" > "$out.sha256"
+          echo "ASSET=$out" >> "$GITHUB_ENV"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber --repo "$GITHUB_REPOSITORY"

@@ -3,6 +3,28 @@
 Uma entrada por build entregue para teste, a mais nova primeiro. Cada entrada traz o que mudou
 e o que testar no celular.
 
+## 0.1.0 (2026-12-20): primeira release
+
+Primeira versão publicada em
+[Releases](https://github.com/Luan-Daniel/moonlightVRmod/releases), com o mesmo código da build
+anterior (2026-12-17, noite 2). Funciona com o SunshineVRBridge 0.2.1 ou mais novo (protocolo v2).
+
+### Mudanças
+
+- Versão própria do modo VR: o nome da versão passa a ser `12.2-vr0.1.0` (Moonlight + modo VR);
+  é o que a ponte mostra no log ao conectar.
+- README novo em inglês: o que é, como os projetos se encaixam, instalação rápida, tabela de
+  versões compatíveis, créditos e licenças.
+- Workflow de release: a cada release publicada com tag `vr-vX.Y.Z`, o CI gera o APK do
+  Moonlight VR e anexa à release (assinado com a chave do projeto quando os secrets existem).
+
+### O que testar
+
+1. Instalar o APK da release e conferir que aparece como **Moonlight VR**, ao lado do Moonlight
+   oficial.
+2. No log da ponte (`bridge.log`), o cliente deve aparecer com `moonlightVRmod/12.2-vr0.1.0`.
+3. Uma sessão completa, como na build anterior.
+
 ## 2026-12-17 (noite, 2): predição no celular, reprojeção ligada por padrão
 
 Decisão do Gil: predição e timewarp ficam no app, os dois ligados por padrão;

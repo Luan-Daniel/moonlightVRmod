@@ -6,8 +6,10 @@ UDP direto para o **sunshineVRbridge**, um programa que roda no PC do stream.
 
 Este documento cobre o que existe hoje: envio de pose (C1), sensores configuráveis e
 renderização para as lentes do visor (C2), perfil do visor por QR code, leitura do pose mark
-e uma primeira reprojeção só de rotação (C3, experimental). O histórico de cada build está em
-[VR-CHANGELOG.md](VR-CHANGELOG.md).
+e reprojeção só de rotação com predição da cabeça (C3). O histórico de cada build está em
+[VR-CHANGELOG.md](VR-CHANGELOG.md); a visão geral do projeto, os downloads e os créditos estão
+no [README](../README.md). A instalação no PC está no
+[guia do SunshineVRBridge](https://github.com/Luan-Daniel/SunshineVRBridge/blob/main/docs/setup.md).
 
 ## Duas builds: original e vrmod
 
@@ -22,8 +24,13 @@ A `original` mantém o nome e o ID do Moonlight, com os sufixos que o próprio p
 Moonlight usa (`.debug` no debug, `.unofficial` no release). O pedido do mantenedor no
 `app/build.gradle` (não publicar com o ID oficial) continua valendo, e um APK com o ID exato
 `com.limelight` não instalaria por cima do Moonlight da Play Store de qualquer jeito, porque a
-assinatura é outra. A `vrmod` instala ao lado das duas. Os APKs de release saem sem assinatura;
-para instalar, use os de debug (`app-nonRoot<Brand>-debug.apk`).
+assinatura é outra. A `vrmod` instala ao lado das duas. Nos artefatos do CI os APKs de release
+saem sem assinatura; para instalar, use os de debug (`app-nonRoot<Brand>-debug.apk`).
+
+Para usuários, o APK a instalar é o das
+[Releases](https://github.com/Luan-Daniel/moonlightVRmod/releases) (`moonlightVRmod-<versão>.apk`,
+só a `vrmod`). O número da versão do modo VR (`vrmodVersion` no `app/build.gradle`) vai no fim
+do nome da versão, por exemplo `12.2-vr0.1.0`, e aparece no log da ponte.
 
 ## Como usar
 
@@ -110,7 +117,7 @@ Sem marca (Sunshine sem o driver, VRto3D), depois de 120 quadros seguidos o leit
 olhar só a cada 30 quadros. A célula é lida com 16 px no vídeo, ou seja, a tela virtual do PC
 precisa ter a resolução do stream (o driver já avisa no log quando não tem).
 
-**Reprojeção (experimental, desligada por padrão):** para cada direção que o olho vê agora, o
+**Reprojeção (ligada por padrão):** para cada direção que o olho vê agora, o
 shader procura no quadro onde essa direção estava quando o PC renderizou:
 `delta = M⁻¹ · q_renderizado⁻¹ · q_atual · M`, em que q são as rotações cruas do celular e M é
 como o celular está no visor (paisagem esquerda ou direita, pela rotação da tela, igual ao
