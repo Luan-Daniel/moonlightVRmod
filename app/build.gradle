@@ -93,6 +93,10 @@ tasks.configureEach { task ->
     }
 }
 
+// Version of the VR mode (moonlightVRmod), separate from Moonlight's versionName below.
+// Bump it with every release and add the entry to docs/VR-CHANGELOG.md.
+def vrmodVersion = "0.1.0"
+
 android {
     ndkVersion "29.0.14206865"
 
@@ -151,13 +155,17 @@ android {
             buildConfigField "boolean", "ROOT_BUILD", "false"
         }
 
+        // Both brands carry the VR mode version after Moonlight's (for example "12.2-vr0.1.0");
+        // it is what release tags (vr-v0.1.0) and the bridge's client list show.
         original {
             dimension "brand"
+            versionNameSuffix "-vr${vrmodVersion}"
         }
 
         vrmod {
             dimension "brand"
             applicationIdSuffix ".vrmod"
+            versionNameSuffix "-vr${vrmodVersion}"
         }
     }
 
