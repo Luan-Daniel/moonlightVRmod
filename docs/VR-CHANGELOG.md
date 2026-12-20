@@ -15,8 +15,9 @@ anterior (2026-12-17, noite 2). Funciona com o SunshineVRBridge 0.2.1 ou mais no
   é o que a ponte mostra no log ao conectar.
 - README novo em inglês: o que é, como os projetos se encaixam, instalação rápida, tabela de
   versões compatíveis, créditos e licenças.
-- Workflow de release: a cada release publicada com tag `vr-vX.Y.Z`, o CI gera o APK do
-  Moonlight VR e anexa à release (assinado com a chave do projeto quando os secrets existem).
+- Workflow de release: quando um `vrmodVersion` novo chega ao `master`, o CI cria a release
+  `vr-vX.Y.Z` com a entrada deste changelog, gera o APK do Moonlight VR, anexa e publica
+  (assinado com a chave do projeto quando os secrets existem).
 
 ### O que testar
 

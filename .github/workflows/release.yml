@@ -1,8 +1,12 @@
 name: Release
 
 # Builds Moonlight VR (the "vrmod" flavor, app ID com.limelight.vrmod...) and attaches the APK
-# to a GitHub release. Publish a release with tag vr-vX.Y.Z (X.Y.Z = vrmodVersion in
-# app/build.gradle), or run this by hand for an existing tag.
+# to a GitHub release.
+#
+# - Push to master: if there is no release vr-vX.Y.Z yet for vrmodVersion in app/build.gradle,
+#   creates it (notes = that version's docs/VR-CHANGELOG.md entry), builds, attaches the APK and
+#   publishes it. Merging a version bump is all a release needs.
+# - A release published by hand, or a manual run for an existing tag, rebuilds and re-attaches.
 #
 # Signing: with the repository secrets VRMOD_KEYSTORE_BASE64 (base64 of a .jks/.keystore),
 # VRMOD_KEYSTORE_PASSWORD, VRMOD_KEY_ALIAS and VRMOD_KEY_PASSWORD the release APK is signed
@@ -11,6 +15,8 @@ name: Release
 # first.
 
 on:
+  push:
+    branches: [master]
   release:
     types: [published]
   workflow_dispatch:
@@ -22,29 +28,89 @@ on:
 permissions:
   contents: write
 
-env:
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.plan.outputs.ref }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          version=$(sed -n 's/^def vrmodVersion = "\([^"]*\)".*/\1/p' app/build.gradle)
+          tag="vr-v$version"
+          if [ -n "$EVENT_TAG" ]; then
+            if [ "$EVENT_TAG" != "$tag" ]; then
+              echo "::error::Tag $EVENT_TAG does not match vrmodVersion $version in app/build.gradle"
+              exit 1
+            fi
+            { echo "tag=$tag"; echo "ref=$tag"; echo "build=true"; echo "publish=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" = "false" ]; then
+            echo "Release $tag already exists: nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$draft" = "true" ]; then
+            echo "Removing the draft $tag left by a failed run."
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          # Notes: the docs/VR-CHANGELOG.md entry of this version (heading to the next one).
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
+            found { print }
+          ' docs/VR-CHANGELOG.md > entry.md
+          if [ ! -s entry.md ]; then
+            echo "::error::docs/VR-CHANGELOG.md has no entry for $version"
+            exit 1
+          fi
+          {
+            echo "moonlightVRmod turns an Android phone and a VR viewer into a SteamVR headset, together with [SunshineVRBridge](https://github.com/Luan-Daniel/SunshineVRBridge) on the PC and Sunshine / Apollo / Vibeshine for the video."
+            echo
+            echo "**Download** \`moonlightVRmod-$version.apk\` below (it installs as **Moonlight VR**, next to the official Moonlight). Set up the PC with the [SunshineVRBridge setup guide](https://github.com/Luan-Daniel/SunshineVRBridge/blob/main/docs/setup.md); the [README](https://github.com/$GITHUB_REPOSITORY/blob/$tag/README.md#which-versions-go-together) lists which bridge versions go with it."
+            echo
+            echo "## Mudanças em $version (pt-BR)"
+            cat entry.md
+            echo
+            echo "Full history (pt-BR): [VR-CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/VR-CHANGELOG.md)"
+          } > notes.md
+          prerelease=()
+          case "$version" in 0.*) prerelease=(--prerelease) ;; esac
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "moonlightVRmod $version" --notes-file notes.md "${prerelease[@]}"
+          { echo "tag=$tag"; echo "ref=$GITHUB_SHA"; echo "build=true"; echo "publish=true"; } >> "$GITHUB_OUTPUT"
+
   apk:
     name: Build and attach APK
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.ref }}
           submodules: recursive
 
-      - name: Check tag against app/build.gradle
-        run: |
-          version=$(sed -n 's/^def vrmodVersion = "\([^"]*\)".*/\1/p' app/build.gradle)
-          echo "vrmodVersion: $version, tag: $TAG"
-          if [ "vr-v$version" != "$TAG" ]; then
-            echo "::error::Tag $TAG does not match vrmodVersion $version in app/build.gradle"
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Version
+        run: echo "VERSION=${TAG#vr-v}" >> "$GITHUB_ENV"
 
       - name: Set up JDK
         uses: actions/setup-java@v6
@@ -97,3 +163,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: [prepare, apk]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"

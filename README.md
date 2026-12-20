@@ -84,7 +84,7 @@ and games, controllers.
 | Users | [VR changelog](docs/VR-CHANGELOG.md) (pt-BR): what changed in each build and what to test |
 | Developers | [VR mode, "Código" section](docs/VR.md#código): the classes and the few places where Moonlight's own code changed |
 | Developers | [Pose protocol](https://github.com/Luan-Daniel/SunshineVRBridge/blob/main/docs/protocol.md), shared with the bridge |
-| Developers | [Building](#building) and [releases](#releases) below |
+| Developers | [Building](#building) below; the release steps are in the [release workflow](.github/workflows/release.yml) |
 
 **Em português:** o moonlightVRmod é um fork do Moonlight para Android que transforma o
 celular num headset do SteamVR, junto com o
