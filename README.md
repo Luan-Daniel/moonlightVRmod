@@ -106,17 +106,6 @@ we release) and `original` (Moonlight's own name and app ID, for testing). Detai
 [docs/VR.md](docs/VR.md#duas-builds-original-e-vrmod). CI builds both on every push and keeps
 the APKs as artifacts.
 
-## Releases
-
-1. Bump `vrmodVersion` in `app/build.gradle` and add the entry to
-   [docs/VR-CHANGELOG.md](docs/VR-CHANGELOG.md).
-2. Merge to `master`.
-3. Publish a GitHub release with tag `vr-vX.Y.Z` on that commit. The
-   [release workflow](.github/workflows/release.yml) builds Moonlight VR and attaches
-   `moonlightVRmod-X.Y.Z.apk` with its SHA-256. With the signing secrets set (see the workflow
-   file) the APK is signed with the project's release key and updates in place; without them
-   the debug APK is attached.
-
 ## Credits
 
 - **[Moonlight](https://moonlight-stream.org)**, the client this fork is built on, by
